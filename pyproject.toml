@@ -1,0 +1,36 @@
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "ur7e_pick_place"
+version = "0.1.0"
+description = "UR7e + Robotiq 2F-85 pick-and-place with reinforcement learning (Isaac Lab 3.0 external project)."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12,<3.13"
+# Isaac Lab itself is NOT listed here: the project is installed into an existing Isaac Lab 3.0
+# environment (the NVIDIA Brev "Isaac Launchable", kit container) with `uv pip install --no-deps -e .`.
+dependencies = []
+
+# This is how Isaac Lab finds the tasks: `uv run isaaclab list_envs` imports every module
+# registered under the "isaaclab.tasks" entry-point group.
+[project.entry-points."isaaclab.tasks"]
+ur7e_pick_place = "ur7e_pick_place.tasks"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.uv.build-backend]
+module-name = "ur7e_pick_place"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["F403", "F405", "B008"]  # B008: SceneEntityCfg defaults are the Isaac Lab convention
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

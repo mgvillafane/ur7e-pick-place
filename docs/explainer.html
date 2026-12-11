@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UR7e pick-and-place explainer</title>
+<meta name="claude:search" content="An animated explainer of a reinforcement-learning pick-and-place task for a UR7e robot arm with a Robotiq gripper in Isaac Lab. A side view and a top view play one episode while live bars show each reward term the policy earns. Below are the observations, actions, training settings and the commands to run it on a cloud GPU.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9e7e2,#131415);--panel:light-dark(#ffffff,#1d1f21);--ink:light-dark(#141516,#eceae6);--mute:light-dark(#5c5f63,#a3a7ab);
+--line:light-dark(#cfccc5,#34373a);--acc:#ff5a1f;--cube:#2f6fe4;--pick:#f08a24;--place:#2c9a52;--arm:light-dark(#cfd3d8,#b9bec4);--cap:#2a7fd4;--grip:#2b2d30;
+--table:light-dark(#b8a48c,#6e5f4e);--bar:light-dark(#efede8,#26282b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:14px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--panel);border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.top p{color:var(--mute);margin:6px 0 0}
+.stage{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}}
+.view{background:var(--bg);border-radius:10px;padding:10px;position:relative}
+.view svg{width:100%;height:auto;display:block}
+.vlabel{position:absolute;left:14px;top:10px;font-size:13px;color:var(--mute);font-weight:600}
+.side{display:grid;gap:14px;align-content:start}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cap);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.phase{font-family:"Barlow Condensed",sans-serif;font-size:28px;font-weight:700}
+.phase small{font:500 15px Barlow,sans-serif;color:var(--mute);display:block}
+.rw{display:grid;gap:6px}
+.r{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:15px}
+.r b{font-weight:600}
+.r i{display:block;height:14px;border-radius:3px;background:var(--bar);overflow:hidden}
+.r i span{display:block;height:100%;background:var(--cap);width:0}
+.r.neg i span{background:var(--mute)}
+.r em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.r.tot{border-top:1px solid var(--line);padding-top:6px}
+.r.tot i span{background:var(--acc)}
+.note{font-size:13px;color:var(--mute)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+@media(max-width:860px){.steps{grid-template-columns:minmax(0,1fr)}}
+.st{background:var(--panel);border-radius:10px;padding:16px}
+.st h3{margin:0 0 6px;font:700 20px "Barlow Condensed",sans-serif}
+.st .w{font:700 34px "Barlow Condensed",sans-serif;color:var(--acc);line-height:1}
+.st .w small{font:500 14px Barlow,sans-serif;color:var(--mute)}
+.st p{font-size:15px;margin:8px 0 0}
+.wb{height:8px;background:var(--bar);border-radius:4px;margin-top:10px}.wb span{display:block;height:100%;background:var(--acc);border-radius:4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.seg{display:flex;height:40px;border-radius:6px;overflow:hidden;margin:6px 0 10px}
+.seg div{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#fff;border-right:2px solid var(--bg)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;font-size:15px}
+.kv span:nth-child(even){font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fig{background:var(--panel);border-radius:10px;padding:14px 16px}
+.fig b{display:block;font:700 clamp(28px,3.4vw,40px) "Barlow Condensed",sans-serif;line-height:1}
+.fig span{font-size:14px;color:var(--mute)}
+.card{background:var(--panel);border-radius:10px;padding:18px}
+pre{margin:0;background:var(--bg);border-radius:8px;padding:12px 14px;font:14px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto}
+.cmd{display:grid;gap:10px}
+.cmd h3{margin:8px 0 4px;font:600 17px Barlow,sans-serif;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cmd button{min-height:36px;font-size:14px;padding:0 12px}
+.warn{border-left:4px solid var(--acc);padding:4px 0 4px 14px}
+.scroll{overflow-x:auto}
+a{color:var(--cap)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+<div class="wrap">
+<div class="top">
+<div>
+<h1>UR7e learns to pick and place</h1>
+<p>One 8-second training episode, played as the scripted motion the policy should discover. The bars show what each reward term pays at every moment.</p>
+</div>
+</div>
+<div class="stage">
+<div class="view"><div class="vlabel">Side view, in the plane of the arm</div><svg id="sv" viewBox="0 0 640 430" role="img" aria-label="Side view of the UR7e arm moving the cube"></svg></div>
+<div class="side">
+<div class="phase" id="ph">Reach<small id="phs">Move the gripper to the cube</small></div>
+<div class="ctl">
+<button class="main" id="play">Pause</button>
+<button id="ep">New episode</button>
+<button id="spd">Speed 1×</button>
+</div>
+<label class="note" for="t">Episode time <span id="tl">0.0 s</span> of 8.0 s</label>
+<input type="range" id="t" min="0" max="8" step="0.01" value="0">
+<div class="rw" id="rw"></div>
+<p class="note">Weighted reward per policy step (30 per second), same formulas as <code>mdp/rewards.py</code>. The real policy learns its own motion; this one is scripted to show the stages.</p>
+</div>
+<div class="view" style="grid-column:1/-1"><div class="vlabel">Top view: pick zone (orange) and place zone (green)</div><svg id="tv" viewBox="0 0 640 300" role="img" aria-label="Top view of the table with pick and place zones"></svg></div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Five stages, each paying more than the last</h2>
+<p>A policy can only learn what it is paid for. These terms lead it step by step, and the last stage (cube on the target, gripper open) pays the most, so it never stops while still holding the cube.</p>
+<div class="steps" id="steps"></div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap two">
+<div>
+<h2>What the policy sees: 35 numbers</h2>
+<p>Everything is measured in the robot's base frame, so the policy works the same in all 4096 copies of the scene.</p>
+<div class="seg" id="obsbar"></div>
+<div class="kv" id="obs"></div>
+</div>
+<div>
+<h2>What it does: 7 numbers</h2>
+<p>Every 1/30 s the network outputs six joint changes for the arm and one gripper command.</p>
+<div class="seg" id="actbar"></div>
+<div class="kv">
+<span>Arm joint deltas, ×0.1 rad, added to the current targets</span><span>6</span>
+<span>Gripper: ≥ 0 opens, &lt; 0 closes (Robotiq 2F-85)</span><span>1</span>
+</div>
+<p class="note" style="margin-top:14px">A 5 cm, 100 g cube spawns at a random spot and angle in the pick zone. The target is a random spot in the place zone. Both change every episode.</p>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>How it trains</h2>
+<div class="figs">
+<div class="fig"><b>4096</b><span>scenes simulated in parallel</span></div>
+<div class="fig"><b>98k</b><span>transitions per PPO update</span></div>
+<div class="fig"><b>3000</b><span>updates (iterations)</span></div>
+<div class="fig"><b>120 / 30 Hz</b><span>physics / policy rate</span></div>
+</div>
+<div class="two">
+<div class="card">
+<div class="kv">
+<span>Algorithm</span><span>PPO (RSL-RL)</span>
+<span>Networks (actor and critic)</span><span>MLP 256-128-64, ELU</span>
+<span>Learning rate (adaptive)</span><span>1e-4</span>
+<span>Discount γ / GAE λ</span><span>0.98 / 0.95</span>
+<span>Steps per env per update</span><span>24</span>
+<span>Episode length</span><span>8 s (240 steps)</span>
+<span>Physics engine</span><span>PhysX (Isaac Sim 6.2)</span>
+<span>Episode ends early if</span><span>cube leaves the table</span>
+</div>
+</div>
+<div class="card">
+<p><b>Watch these curves in TensorBoard</b>, in this order: <code>Episode_Reward/lift</code> rises first, then <code>carry</code>, and finally <code>placed</code>, which is the success rate.</p>
+<p class="warn">Untested first version: the code follows Isaac Lab 3.0's API, but hasn't run on a GPU yet. The README's first-run checklist covers the names most likely to need fixing.</p>
+<p class="note">The UR7e has the UR5e's exact kinematics (per Universal Robots' own description files), so the project uses NVIDIA's UR5e model with UR7e joint limits.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap">
+<h2>Run it on a cloud GPU</h2>
+<p>In the VS Code terminal of an NVIDIA Brev Isaac Launchable (GPU with RT cores, such as an L40S). Open <code>&lt;your launchable URL&gt;/viewer/</code> to watch.</p>
+<div class="cmd" id="cmds"></div>
+</div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const W={reach:1,lift:15,carry:16,fine:5,placed:25};
+const REST=0.025,LIFT=REST+0.04,HOVER=0.10,DESC=0.05,TCPZ=0.25;
+const L1=0.425,L2=0.392,SH=0.1625;
+let cube0=[0.5,-0.2],tgt=[0.52,0.2],yaw=0.3;
+let t=0,playing=true,speed=1,last=null;
+
+const steps=[
+ {n:'Reach',w:W.reach,d:'Gripper close to the cube: 1 − tanh(distance / 10 cm).'},
+ {n:'Lift',w:W.lift,d:'Cube at least 4 cm above where it rests.'},
+ {n:'Carry',w:W.carry,d:'Cube near its carry goal, 10 cm above the target, wide tolerance.'},
+ {n:'Place',w:W.fine,d:'Same goal, tight 5 cm tolerance. The goal slides down onto the table near the target.'},
+ {n:'Let go',w:W.placed,d:'Cube within 3 cm of the target, resting, and the gripper open. This is the success metric.'}];
+$('steps').innerHTML=steps.map(s=>`<div class="st"><h3>${s.n}</h3><div class="w">${s.w} <small>per step</small></div><div class="wb"><span style="width:${s.w/25*100}%"></span></div><p>${s.d}</p></div>`).join('');
+
+const obs=[['Arm joint angles',6,'#2a7fd4'],['Arm joint speeds',6,'#5a9be0'],['Gripper',1,'#2b2d30'],['Gripper position',3,'#ff5a1f'],['Cube position',3,'#2f6fe4'],['Target position',3,'#2c9a52'],['Gripper → cube',3,'#f08a24'],['Cube → target',3,'#5fb57c'],['Previous action',7,'#7c8187']];
+$('obsbar').innerHTML=obs.map(o=>`<div style="flex:${o[1]};background:${o[2]}">${o[1]}</div>`).join('');
+$('obs').innerHTML=obs.map(o=>`<span>${o[0]}</span><span>${o[1]}</span>`).join('');
+$('actbar').innerHTML=`<div style="flex:6;background:#2a7fd4">6 arm</div><div style="flex:1;background:#2b2d30">1</div>`;
+
+const cmds=[
+ ['1. Switch to the Isaac Sim (kit) container','cd /workspace/isaaclab\ndocker compose down\n./setup.sh kit'],
+ ['2. Get the project and install it','cd /workspace\ngit clone https://github.com/<your-user>/ur7e-pick-place.git\nbash ur7e-pick-place/scripts/setup_brev.sh'],
+ ['3. See the scene with random actions','bash /workspace/ur7e-pick-place/scripts/smoke_test.sh'],
+ ['4. Train (headless)','bash /workspace/ur7e-pick-place/scripts/train.sh'],
+ ['5. Watch the trained robot','bash /workspace/ur7e-pick-place/scripts/play.sh']];
+$('cmds').innerHTML=cmds.map((c,i)=>`<div><h3>${c[0]}<button data-i="${i}">Copy</button></h3><pre>${c[1].replace(/</g,'&lt;').replace(/>/g,'&gt;')}</pre></div>`).join('');
+$('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;navigator.clipboard.writeText(cmds[+b.dataset.i][1]).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)}).catch(()=>{b.textContent='Select the text';});});
+
+const terms=[['reach','Reach',W.reach],['lift','Lift',W.lift],['carry','Carry',W.carry],['fine','Place',W.fine],['placed','Let go',W.placed]];
+$('rw').innerHTML=terms.map(k=>`<div class="r" id="r-${k[0]}"><b>${k[1]}</b><i><span></span></i><em>0.0</em></div>`).join('')+`<div class="r tot" id="r-tot"><b>Total</b><i><span></span></i><em>0.0</em></div>`;
+
+const ease=u=>u<0?0:u>1?1:u*u*(3-2*u);
+const lerp=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u);
+const phases=[[0,'Reach','Move the gripper to the cube'],[2.5,'Lift','Close the gripper and raise the cube'],[3.3,'Carry','Bring the cube over the target'],[4.9,'Place','Lower it onto the target'],[5.7,'Let go','Open the gripper and back away']];
+
+function state(t){
+ const home=[0.42,0.0,0.32],c=cube0,g=tgt;
+ const wp=[[0,home],[1.2,[c[0],c[1],0.15]],[2.0,[c[0],c[1],REST]],[2.5,[c[0],c[1],REST]],[3.3,[c[0],c[1],REST+HOVER]],[4.9,[g[0],g[1],REST+HOVER]],[5.7,[g[0],g[1],REST]],[6.2,[g[0],g[1],REST]],[7.2,[g[0],g[1],0.2]],[8,[g[0],g[1],0.2]]];
+ let tcp=home;
+ for(let i=0;i<wp.length-1;i++){if(t>=wp[i][0]&&t<=wp[i+1][0]){tcp=lerp(wp[i][1],wp[i+1][1],ease((t-wp[i][0])/(wp[i+1][0]-wp[i][0])));break}}
+ let open=1;
+ if(t>=2.0&&t<2.5)open=1-0.55*ease((t-2.0)/0.5);else if(t>=2.5&&t<5.7)open=0.45;else if(t>=5.7&&t<6.2)open=0.45+0.55*ease((t-5.7)/0.5);
+ let cube;
+ if(t<2.5)cube=[c[0],c[1],REST];else if(t<5.9)cube=tcp.slice();else cube=[g[0],g[1],REST];
+ const moving=t>=2.5&&t<5.75;
+ return {tcp,cube,open,moving};
+}
+function rewards(s){
+ const d=Math.hypot(s.cube[0]-s.tcp[0],s.cube[1]-s.tcp[1],s.cube[2]-s.tcp[2]);
+ const xy=Math.hypot(s.cube[0]-tgt[0],s.cube[1]-tgt[1]);
+ const gz=REST+HOVER*Math.min(1,xy/DESC);
+ const dg=Math.hypot(s.cube[0]-tgt[0],s.cube[1]-tgt[1],s.cube[2]-gz);
+ const lifted=s.cube[2]>LIFT,active=lifted||xy<DESC;
+ const released=s.open>0.75;
+ return {reach:1-Math.tanh(d/0.1),lift:lifted?1:0,carry:active?1-Math.tanh(dg/0.3):0,fine:active?1-Math.tanh(dg/0.05):0,
+  placed:(xy<0.03&&Math.abs(s.cube[2]-REST)<0.01&&!s.moving&&released)?1:0};
+}
+
+// side view: r (radial, m) -> x px, z (m) -> y px
+const SX=r=>90+r*560,SY=z=>300-z*360;
+function ik(r,z){
+ const wx=r,wz=z+TCPZ-SH,D=Math.hypot(wx,wz);
+ const c2=Math.max(-1,Math.min(1,(D*D-L1*L1-L2*L2)/(2*L1*L2)));
+ const q2=-Math.acos(c2);
+ const q1=Math.atan2(wz,wx)-Math.atan2(L2*Math.sin(q2),L1+L2*Math.cos(q2));
+ const e=[L1*Math.cos(q1),SH+L1*Math.sin(q1)];
+ return {e,w:[wx,z+TCPZ]};
+}
+function drawSide(s){
+ const r=Math.hypot(s.tcp[0],s.tcp[1]),cr=Math.hypot(s.cube[0],s.cube[1]),tr=Math.hypot(tgt[0],tgt[1]),pr=Math.hypot(cube0[0],cube0[1]);
+ const k=ik(r,s.tcp[2]);
+ const P=(a,b)=>`${SX(a).toFixed(1)},${SY(b).toFixed(1)}`;
+ const half=0.025*560,fo=8+s.open*16;
+ const gx=SX(r),gy=SY(s.tcp[2]);
+ const tz=SY(0);
+ $('sv').innerHTML=`
+ <rect x="0" y="${tz+70}" width="640" height="60" fill="var(--line)" opacity=".5"/>
+ <rect x="${SX(-0.08)}" y="${tz}" width="${0.16*560}" height="${130}" fill="var(--grip)" opacity=".85"/>
+ <rect x="${SX(0.15)}" y="${tz}" width="${0.72*560}" height="10" fill="var(--table)"/>
+ <rect x="${SX(0.16)}" y="${tz+10}" width="8" height="120" fill="var(--table)" opacity=".7"/>
+ <rect x="${SX(0.85)}" y="${tz+10}" width="8" height="120" fill="var(--table)" opacity=".7"/>
+ <rect x="${SX(pr)-28}" y="${tz-3}" width="56" height="3" fill="var(--pick)"/>
+ <rect x="${SX(tr)-28}" y="${tz-3}" width="56" height="3" fill="var(--place)"/>
+ <line x1="${SX(tr)}" y1="${SY(REST+HOVER)}" x2="${SX(tr)}" y2="${tz-4}" stroke="var(--place)" stroke-dasharray="4 4" stroke-width="2"/>
+ <circle cx="${SX(tr)}" cy="${SY(REST+HOVER)}" r="5" fill="none" stroke="var(--place)" stroke-width="2"/>
+ <text x="${SX(tr)+8}" y="${SY(REST+HOVER)-6}" font-size="13" fill="var(--mute)">carry height</text>
+ <rect x="${SX(-0.07)}" y="${SY(0.09)}" width="${0.14*560}" height="${0.09*360}" rx="6" fill="var(--arm)"/>
+ <polyline points="${P(0,SH)} ${P(k.e[0],k.e[1])} ${P(k.w[0],k.w[1])}" fill="none" stroke="var(--arm)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+ <polyline points="${P(0,SH)} ${P(k.e[0],k.e[1])} ${P(k.w[0],k.w[1])}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round" transform="translate(-4,-4)"/>
+ ${[[0,SH],k.e,k.w].map(p=>`<circle cx="${SX(p[0])}" cy="${SY(p[1])}" r="15" fill="var(--cap)"/><circle cx="${SX(p[0])}" cy="${SY(p[1])}" r="6" fill="#fff" opacity=".6"/>`).join('')}
+ <rect x="${gx-9}" y="${SY(k.w[1])}" width="18" height="${(TCPZ-0.11)*360}" fill="var(--arm)"/>
+ <rect x="${gx-22}" y="${SY(s.tcp[2]+0.11)}" width="44" height="22" rx="4" fill="var(--grip)"/>
+ <rect x="${gx-fo-6}" y="${SY(s.tcp[2]+0.08)}" width="7" height="${0.11*360}" rx="2" fill="var(--grip)"/>
+ <rect x="${gx+fo-1}" y="${SY(s.tcp[2]+0.08)}" width="7" height="${0.11*360}" rx="2" fill="var(--grip)"/>
+ <rect x="${SX(cr)-half}" y="${SY(s.cube[2])-half}" width="${2*half}" height="${2*half}" rx="2" fill="var(--cube)"/>
+ <text x="${SX(-0.08)}" y="${tz+118}" font-size="13" fill="#fff">pedestal</text>
+ <text x="${SX(0.5)}" y="${tz+30}" font-size="13" fill="var(--mute)">table</text>
+ <text x="${SX(k.e[0])+20}" y="${SY(k.e[1])-14}" font-size="13" fill="var(--mute)">UR7e</text>
+ <text x="${gx+30}" y="${SY(s.tcp[2]+0.1)}" font-size="13" fill="var(--mute)">Robotiq 2F-85</text>`;
+}
+// top view: x forward -> up, y left -> left
+const TX=y=>320-y*620,TY=x=>285-x*330;
+function drawTop(s){
+ const z=(cx,cy,c,l)=>`<rect x="${TX(cy+0.1)}" y="${TY(cx+0.1)}" width="${0.2*620}" height="${0.2*330}" fill="${c}" opacity=".28" rx="4"/><text x="${TX(cy+0.1)+6}" y="${TY(cx+0.1)+18}" font-size="13" fill="${c}" font-weight="600">${l}</text>`;
+ const h=0.025;
+ const cs=[[-h,-h],[h,-h],[h,h],[-h,h]].map(([a,b])=>{const ca=Math.cos(s.held?0:yaw),sa=Math.sin(s.held?0:yaw);return `${TX(s.cube[1]+a*sa+b*ca)},${TY(s.cube[0]+a*ca-b*sa)}`}).join(' ');
+ $('tv').innerHTML=`
+ <rect x="${TX(0.5)}" y="${TY(0.85)}" width="${620}" height="${0.7*330}" fill="var(--table)" opacity=".45" rx="6"/>
+ ${z(0.5,-0.2,'var(--pick)','Pick zone')}${z(0.5,0.2,'var(--place)','Place zone')}
+ <circle cx="${TX(tgt[1])}" cy="${TY(tgt[0])}" r="13" fill="none" stroke="var(--place)" stroke-width="3"/>
+ <line x1="${TX(tgt[1])-18}" y1="${TY(tgt[0])}" x2="${TX(tgt[1])+18}" y2="${TY(tgt[0])}" stroke="var(--place)" stroke-width="2"/>
+ <line x1="${TX(tgt[1])}" y1="${TY(tgt[0])-18}" x2="${TX(tgt[1])}" y2="${TY(tgt[0])+18}" stroke="var(--place)" stroke-width="2"/>
+ <text x="${TX(tgt[1])+18}" y="${TY(tgt[0])-14}" font-size="13" fill="var(--mute)">target</text>
+ <line x1="${TX(0)}" y1="${TY(0)}" x2="${TX(s.tcp[1])}" y2="${TY(s.tcp[0])}" stroke="var(--arm)" stroke-width="16" stroke-linecap="round"/>
+ <circle cx="${TX(0)}" cy="${TY(0)}" r="20" fill="var(--cap)"/>
+ <text x="${TX(0)+28}" y="${TY(0)+5}" font-size="13" fill="var(--mute)">UR7e base</text>
+ <polygon points="${cs}" fill="var(--cube)"/>
+ <rect x="${TX(s.tcp[1])-14}" y="${TY(s.tcp[0])-9}" width="28" height="18" rx="3" fill="var(--grip)" opacity=".8"/>`;
+}
+function render(){
+ const s=state(t);s.held=t>=2.5&&t<5.9;
+ drawSide(s);drawTop(s);
+ const r=rewards(s);let tot=0;
+ for(const [k,,w] of terms){const v=r[k]*w;tot+=v;const el=$('r-'+k);el.querySelector('span').style.width=(v/W.placed*100)+'%';el.querySelector('em').textContent=v.toFixed(1)}
+ const te=$('r-tot');te.querySelector('span').style.width=Math.min(100,tot/62*100)+'%';te.querySelector('em').textContent=tot.toFixed(1);
+ let p=phases[0];for(const q of phases)if(t>=q[0])p=q;
+ $('ph').firstChild.textContent=p[1];$('phs').textContent=p[2];
+ $('t').value=t;$('tl').textContent=t.toFixed(1)+' s';
+}
+function frame(ts){
+ if(last!==null&&playing){t+=(ts-last)/1000*speed;if(t>8)t=0}
+ last=ts;render();requestAnimationFrame(frame);
+}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduce){playing=false;t=3.6;$('play').textContent='Play'}
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play'};
+$('spd').onclick=()=>{speed=speed===1?0.5:speed===0.5?2:1;$('spd').textContent='Speed '+speed+'×'};
+$('ep').onclick=()=>{const u=()=>Math.random()*0.16-0.08;cube0=[0.5+u(),-0.2+u()];tgt=[0.5+u()*1.2,0.2+u()*1.2];yaw=(Math.random()-0.5)*1.5;t=0};
+$('t').oninput=e=>{t=+e.target.value;playing=false;$('play').textContent='Play'};
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

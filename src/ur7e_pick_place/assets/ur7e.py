@@ -1,0 +1,146 @@
+"""UR7e arm + Robotiq 2F-85 gripper, as an Isaac Lab articulation config.
+
+Why the UR5e model?
+    Isaac Sim 6.2 and Isaac Lab 3.0 do not ship a UR7e asset. Universal Robots' official ROS 2
+    description (github.com/UniversalRobots/Universal_Robots_ROS2_Description, config/ur7e/) gives the
+    UR7e exactly the same kinematics as the UR5e (shoulder 0.1625 m, upper arm 0.425 m, forearm
+    0.3922 m, wrist offsets 0.1333 / 0.0997 / 0.0996 m) and reuses the UR5e meshes. The geometry is
+    therefore identical, and we load NVIDIA's official ``ur5e.usd`` with the UR7e joint limits below
+    (150 Nm on the three big joints, 28 Nm on the wrists, 180 deg/s on every joint).
+
+If you later build a dedicated UR7e USD (e.g. by converting the official URDF), point the
+``UR7E_USD_PATH`` environment variable at it; nothing else needs to change as long as the joint and
+body names match.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+
+import isaaclab.sim as sim_utils
+from isaaclab.actuators import ImplicitActuatorCfg
+from isaaclab.assets.articulation import ArticulationCfg
+from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR
+from isaaclab_physx.sim.schemas import PhysxArticulationCfg, PhysxRigidBodyCfg
+
+##
+# Names used by the task (check these first if Isaac Lab reports a name that does not match)
+##
+
+ARM_JOINTS = [
+    "shoulder_pan_joint",
+    "shoulder_lift_joint",
+    "elbow_joint",
+    "wrist_1_joint",
+    "wrist_2_joint",
+    "wrist_3_joint",
+]
+"""The six UR arm joints, base to tool."""
+
+GRIPPER_JOINT = "finger_joint"
+"""Driven joint of the Robotiq 2F-85; the other finger joints follow it (mimic / passive joints)."""
+
+GRIPPER_OPEN = 0.0
+"""``finger_joint`` angle [rad] with the jaws fully open."""
+
+GRIPPER_CLOSED = 0.785
+"""``finger_joint`` angle [rad] commanded to close; the jaws stop earlier on the cube."""
+
+EE_BODY_NAME = "wrist_3_link"
+"""Last arm link; the gripper is rigidly attached to it."""
+
+TCP_OFFSET = (0.0, 0.0, 0.15)
+"""Tool centre point (between the fingertips) in the ``wrist_3_link`` frame [m].
+
+The 2F-85 is about 0.15 m long from the flange to the fingertip centre. If the gripper keeps
+closing next to the cube instead of around it when you play the task, adjust this (the tool axis may be x or y
+instead of z, depending on how the USD was authored).
+"""
+
+UR7E_USD_PATH = os.environ.get("UR7E_USD_PATH", f"{ISAAC_NUCLEUS_DIR}/Robots/UniversalRobots/ur5e/ur5e.usd")
+GRIPPER_VARIANT = os.environ.get("UR7E_GRIPPER_VARIANT", "Robotiq_2f_85")
+
+##
+# Articulation config
+##
+
+UR7E_ROBOTIQ_2F85_CFG = ArticulationCfg(
+    spawn=sim_utils.UsdFileCfg(
+        usd_path=UR7E_USD_PATH,
+        variants={"Gripper": GRIPPER_VARIANT},
+        # gravity is compensated, like on the real controller
+        rigid_props=PhysxRigidBodyCfg(disable_gravity=True, max_depenetration_velocity=5.0),
+        articulation_props=[
+            PhysxArticulationCfg(
+                enabled_self_collisions=False, solver_position_iteration_count=16, solver_velocity_iteration_count=1
+            ),
+        ],
+        activate_contact_sensors=False,
+    ),
+    init_state=ArticulationCfg.InitialStateCfg(
+        # "ready" pose: arm reaching forward (+x), gripper pointing straight down at the table
+        joint_pos={
+            "shoulder_pan_joint": math.pi,
+            "shoulder_lift_joint": -1.5707963267948966,
+            "elbow_joint": 1.5707963267948966,
+            "wrist_1_joint": -1.5707963267948966,
+            "wrist_2_joint": -1.5707963267948966,
+            "wrist_3_joint": 0.0,
+            GRIPPER_JOINT: GRIPPER_OPEN,
+            ".*_inner_finger_joint": 0.0,
+            ".*_inner_finger_knuckle_joint": 0.0,
+            ".*_outer_.*_joint": 0.0,
+        },
+        pos=(0.0, 0.0, 0.0),
+        rot=(0.0, 0.0, 0.0, 1.0),  # quaternions are (x, y, z, w) in Isaac Lab 3.0
+    ),
+    actuators={
+        # UR7e datasheet / joint_limits.yaml: 150 Nm on base, shoulder, elbow; 28 Nm on the wrists;
+        # 180 deg/s on every joint. PD gains are the ones Isaac Lab uses for the UR10e.
+        "shoulder": ImplicitActuatorCfg(
+            joint_names_expr=["shoulder_.*"],
+            joint_effort_limit=150.0,
+            joint_velocity_limit=math.pi,
+            stiffness=1320.0,
+            damping=72.6636085,
+        ),
+        "elbow": ImplicitActuatorCfg(
+            joint_names_expr=["elbow_joint"],
+            joint_effort_limit=150.0,
+            joint_velocity_limit=math.pi,
+            stiffness=600.0,
+            damping=34.64101615,
+        ),
+        "wrist": ImplicitActuatorCfg(
+            joint_names_expr=["wrist_.*"],
+            joint_effort_limit=28.0,
+            joint_velocity_limit=math.pi,
+            stiffness=216.0,
+            damping=29.39387691,
+        ),
+        # Robotiq 2F-85: same layout as Isaac Lab's UR10e_ROBOTIQ_2F_85_CFG
+        "gripper_drive": ImplicitActuatorCfg(
+            joint_names_expr=[GRIPPER_JOINT],  # "right_outer_knuckle_joint" mimics it
+            joint_effort_limit=10.0,
+            joint_velocity_limit=1.0,
+            stiffness=11.25,
+            damping=0.1,
+        ),
+        "gripper_finger": ImplicitActuatorCfg(
+            joint_names_expr=[".*_inner_finger_joint"],
+            joint_effort_limit=1.0,
+            joint_velocity_limit=1.0,
+            stiffness=0.2,
+            damping=0.001,
+        ),
+        "gripper_passive": ImplicitActuatorCfg(
+            joint_names_expr=[".*_inner_finger_knuckle_joint", "right_outer_knuckle_joint"],
+            joint_effort_limit=1.0,
+            joint_velocity_limit=1.0,
+            stiffness=0.0,
+            damping=0.0,
+        ),
+    },
+)
+"""UR7e (UR5e geometry, UR7e limits) with a Robotiq 2F-85 parallel gripper."""
