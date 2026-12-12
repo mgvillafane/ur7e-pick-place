@@ -9,7 +9,7 @@ L40S instance with NVIDIA's official Isaac Lab container).
 > random steps, no failures) and PPO trains without crashing. The first full run (3000 iterations,
 > ~55 min on an L40S) learned to bring the gripper to the cube but never lifted it; see
 > [Training results](#training-results). Videos: [untrained](media/random_agent.mp4),
-> [after training](media/trained_v1_reach_only.mp4).
+> [after training](media/trained_v1_reach_only.mp4), [after training, close-up](media/trained_v1_closeup.mp4).
 
 ---
 
@@ -232,12 +232,16 @@ If you change the robot or its gains, rerun `bash scripts/vm.sh check` before a 
 
 The policy learned to park the gripper on the cube within ~80 iterations, then stopped exploring
 (entropy collapsed) without ever lifting it: a local optimum where reaching pays and nothing it tries
-pays more. Likely contributors, not yet tested:
+pays more. The close-up video shows how it reaches: forearm lying on the table, gripper pointing
+**sideways** at the cube. `reach` only scores the tool point's position, so this pose earns full
+marks even though it can never grasp. Contributors:
 
-* **Slow gripper vs. random actions.** The gripper drive is limited to 1 rad/s, so closing takes
+* **No orientation term.** Nothing rewards pointing the gripper down at the cube (seen in the video).
+
+* **Slow gripper vs. random actions** (not tested). The gripper drive is limited to 1 rad/s, so closing takes
   ~0.8 s (24 policy steps) of consistent "close" commands. A random policy flips the sign every step,
   so the fingers rarely close on the cube.
-* **Nothing pays for grasping itself.** The first reward after reaching needs the cube 4 cm up.
+* **Nothing pays for grasping itself** (not tested). The first reward after reaching needs the cube 4 cm up.
 * **Whether the 2F-85 can hold the cube at all** (finger friction, grip force) hasn't been tested with
   a scripted grasp.
 
