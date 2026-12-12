@@ -32,6 +32,7 @@ from isaaclab_physx.sim.schemas import PhysxCollisionCfg, PhysxRigidBodyCfg
 from ur7e_pick_place.assets import (
     ARM_JOINTS,
     EE_BODY_NAME,
+    GRIPPER_AXIS,
     GRIPPER_CLOSED,
     GRIPPER_JOINT,
     GRIPPER_OPEN,
@@ -264,6 +265,10 @@ class RewardsCfg:
     # 1. reach the cube
     reach = RewTerm(
         func=mdp.reach_cube, weight=1.0, params={"std": 0.1, "tcp_offset": TCP_OFFSET, "robot_cfg": ROBOT_TCP}
+    )
+    # 1b. keep the gripper pointing down while doing it (smaller than reach)
+    gripper_down = RewTerm(
+        func=mdp.gripper_pointing_down, weight=0.5, params={"axis": GRIPPER_AXIS, "robot_cfg": ROBOT_TCP}
     )
     # 2. lift it
     lift = RewTerm(func=mdp.cube_lifted, weight=15.0, params={"minimal_height": LIFT_HEIGHT})

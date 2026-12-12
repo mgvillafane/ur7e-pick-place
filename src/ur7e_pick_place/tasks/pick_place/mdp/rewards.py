@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 import torch
 from isaaclab.managers import SceneEntityCfg
+from isaaclab.utils.math import quat_apply
 
 from .observations import cube_pos_b, target_pos_b, tcp_pos_b
 
@@ -27,6 +28,7 @@ __all__ = [
     "carry_to_target",
     "cube_lifted",
     "cube_placed",
+    "gripper_pointing_down",
     "reach_cube",
 ]
 
@@ -52,6 +54,21 @@ def reach_cube(
     """Stage 1: move the gripper to the cube. ``1 - tanh(distance / std)``, 1 when touching."""
     dist = torch.linalg.norm(cube_pos_b(env, robot_cfg, cube_cfg) - tcp_pos_b(env, robot_cfg, tcp_offset), dim=1)
     return 1.0 - torch.tanh(dist / std)
+
+
+def gripper_pointing_down(
+    env: ManagerBasedRLEnv, axis: tuple[float, float, float], robot_cfg: SceneEntityCfg
+) -> torch.Tensor:
+    """Gripper points straight down: 1 when its axis is -z, 0.25 when horizontal, 0 when pointing up.
+
+    Without it the first policy reached the cube sideways (forearm on the table), a pose that can
+    never grasp.
+    """
+    robot: Articulation = env.scene[robot_cfg.name]
+    quat = robot.data.body_quat_w.torch[:, robot_cfg.body_ids[0]]
+    a = torch.tensor(axis, device=quat.device, dtype=quat.dtype).expand(quat.shape[0], 3)
+    down = -quat_apply(quat, a)[:, 2]  # cosine between the gripper axis and -z
+    return ((1.0 + down) / 2.0) ** 2
 
 
 def cube_lifted(

@@ -50,13 +50,17 @@ GRIPPER_CLOSED = 0.785
 EE_BODY_NAME = "wrist_3_link"
 """Last arm link; the gripper is rigidly attached to it."""
 
-TCP_OFFSET = (0.0, 0.0, 0.15)
-"""Tool centre point (between the fingertips) in the ``wrist_3_link`` frame [m].
+TCP_OFFSET = (0.0, 0.13, 0.0)
+"""Tool centre point (between the finger pads) in the ``wrist_3_link`` frame [m].
 
-The 2F-85 is about 0.15 m long from the flange to the fingertip centre. If the gripper keeps
-closing next to the cube instead of around it when you play the task, adjust this (the tool axis may be x or y
-instead of z, depending on how the USD was authored).
+In NVIDIA's ``ur5e.usd`` the gripper sticks out along ``wrist_3_link`` **+y** (Universal Robots' tool
+flange convention), not +z. The 2F-85 finger pads span 0.091-0.148 m from the flange; 0.13 m puts the
+TCP between the pads, slightly towards the tips. ``scripts/check_reset_pose.py`` prints the gripper's
+orientation in the wrist frame and ``scripts/check_scripted_grasp.py`` checks a full pick.
 """
+
+GRIPPER_AXIS = (0.0, 1.0, 0.0)
+"""Direction the gripper points (flange to fingertips) in the ``wrist_3_link`` frame."""
 
 UR5E_USD = f"{ISAAC_NUCLEUS_DIR}/Robots/UniversalRobots/ur5e/ur5e.usd"
 GRIPPER_VARIANT = "Robotiq_2f_85"
@@ -129,11 +133,12 @@ UR7E_ROBOTIQ_2F85_CFG = ArticulationCfg(
     init_state=ArticulationCfg.InitialStateCfg(
         # "ready" pose: arm reaching forward (+x), gripper pointing straight down at the table
         joint_pos={
-            "shoulder_pan_joint": 0.0,  # arm faces +x (the table); pi would face backwards in this USD
-            "shoulder_lift_joint": -1.5707963267948966,
-            "elbow_joint": 1.5707963267948966,
-            "wrist_1_joint": -1.5707963267948966,
-            "wrist_2_joint": -1.5707963267948966,
+            # found with scripts/find_ready_pose.py: TCP at (0.45, 0, 0.30), gripper (wrist_3 +y) straight down
+            "shoulder_pan_joint": -0.3903,
+            "shoulder_lift_joint": -1.5067,
+            "elbow_joint": 2.2190,
+            "wrist_1_joint": -3.8538,
+            "wrist_2_joint": -1.1805,
             "wrist_3_joint": 0.0,
             GRIPPER_JOINT: GRIPPER_OPEN,
             ".*_inner_finger_joint": 0.0,
@@ -175,16 +180,18 @@ UR7E_ROBOTIQ_2F85_CFG = ArticulationCfg(
             joint_names_expr=[GRIPPER_JOINT],  # "right_outer_knuckle_joint" mimics it
             joint_effort_limit=10.0,
             joint_velocity_limit=1.0,
-            stiffness=11.25,
-            damping=0.1,
+            # grasping values from Isaac Lab's gear-assembly task (UR10e + 2F-85); the asset defaults
+            # (stiffness 11.25, fingers 0.2 / 1 Nm) let a 100 g cube slip out (check_scripted_grasp.py)
+            stiffness=40.0,
+            damping=1.0,
             armature=0.01,
         ),
         "gripper_finger": ImplicitActuatorCfg(
             joint_names_expr=[".*_inner_finger_joint"],
-            joint_effort_limit=1.0,
-            joint_velocity_limit=1.0,
-            stiffness=0.2,
-            damping=0.01,
+            joint_effort_limit=10.0,
+            joint_velocity_limit=10.0,
+            stiffness=10.0,
+            damping=0.05,
             armature=0.01,
         ),
         "gripper_passive": ImplicitActuatorCfg(

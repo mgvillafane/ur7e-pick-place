@@ -51,7 +51,7 @@ def test_each_stage_pays_more_than_the_previous_one():
     w = _reward_weights()
     hover_best = w["lift"] + w["carry"] + w["carry_fine"]  # upper bound while still holding it in the air
     placed_best = w["placed"] + w["carry"] + w["carry_fine"]  # carry terms stay on near the target
-    assert w["reach"] < w["lift"] < placed_best
+    assert w["gripper_down"] < w["reach"] < w["lift"] < placed_best
     assert placed_best > hover_best
 
 

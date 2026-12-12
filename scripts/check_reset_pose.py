@@ -50,6 +50,16 @@ with launch_simulation(env_cfg, args):
         robot.data.root_pos_w.torch, robot.data.root_quat_w.torch, robot.data.body_pos_w.torch[:, b]
     )
     print(f"{EE_BODY_NAME:16s}", flange_b, "(TCP - flange should be about (0, 0, -0.15))")
+    # gripper links in the flange frame: where the fingertips really are (TCP_OFFSET should sit between the pads)
+    from isaaclab.utils.math import quat_apply_inverse, quat_inv, quat_mul
+
+    fl_pos, fl_quat = robot.data.body_pos_w.torch[:, b], robot.data.body_quat_w.torch[:, b]
+    for name in robot.body_names:
+        if "finger" in name or "knuckle" in name:
+            i = robot.body_names.index(name)
+            rel = quat_apply_inverse(fl_quat, robot.data.body_pos_w.torch[:, i] - fl_pos)[0]
+            rel_q = quat_mul(quat_inv(fl_quat), robot.data.body_quat_w.torch[:, i])[0]
+            print(f"  {name:24s} in {EE_BODY_NAME} frame: pos {rel}  quat(xyzw) {rel_q}")
     print("joint names :", robot.joint_names)
     print("joint pos[0]:", robot.data.joint_pos.torch[0])
     env.close()

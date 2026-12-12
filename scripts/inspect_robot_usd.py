@@ -13,7 +13,7 @@ from isaacsim import SimulationApp
 app = SimulationApp({"headless": True})
 
 from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR  # noqa: E402
-from pxr import Usd, UsdPhysics  # noqa: E402
+from pxr import Usd, UsdGeom, UsdPhysics  # noqa: E402
 
 name = sys.argv[1] if len(sys.argv) > 1 else "ur7e"
 variant = sys.argv[2] if len(sys.argv) > 2 else None
@@ -51,4 +51,37 @@ print(f"\njoints ({len(joints)}):")
 for j in joints:
     print("  ", j)
 print(f"\nrigid bodies ({len(bodies)}): {bodies}")
+
+# collision shapes per rigid body (a body with none passes through everything)
+print("\ncollision shapes per rigid body:")
+for prim in stage.Traverse():
+    if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
+        continue
+    n_on, n_off = 0, 0
+    for d in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
+        if d != prim and d.HasAPI(UsdPhysics.RigidBodyAPI):
+            continue
+        if d.HasAPI(UsdPhysics.CollisionAPI):
+            enabled = UsdPhysics.CollisionAPI(d).GetCollisionEnabledAttr().Get()
+            if enabled is False:
+                n_off += 1
+            else:
+                n_on += 1
+    print(f"  {str(prim.GetPath()):70s} enabled {n_on:3d}  disabled {n_off:3d}")
+# where the finger geometry really is, in the last arm link's frame (sets the TCP offset)
+cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+xf_cache = UsdGeom.XformCache()
+wrist = next((p for p in stage.Traverse() if p.GetName() == "wrist_3_link"), None)
+if wrist is not None:
+    to_wrist = xf_cache.GetLocalToWorldTransform(wrist).GetInverse()
+    print("\nfinger geometry in wrist_3_link frame (bbox centre / min / max, metres):")
+    for prim in stage.Traverse():
+        if prim.HasAPI(UsdPhysics.RigidBodyAPI) and (
+            "inner_finger" in prim.GetName() or prim.GetPath().pathString.endswith("Robotiq_2F_85/base_link")
+        ):
+            box = cache.ComputeWorldBound(prim).ComputeAlignedRange()
+            lo, hi = to_wrist.Transform(box.GetMin()), to_wrist.Transform(box.GetMax())
+            c = (lo + hi) / 2
+            fmt = lambda v: "(" + ", ".join(f"{x:+.3f}" for x in v) + ")"  # noqa: E731
+            print(f"  {prim.GetName():22s} centre {fmt(c)}  min {fmt(lo)}  max {fmt(hi)}")
 app.close()
