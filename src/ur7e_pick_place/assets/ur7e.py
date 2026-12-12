@@ -15,7 +15,6 @@ body names match.
 
 from __future__ import annotations
 
-import math
 import os
 
 import isaaclab.sim as sim_utils
@@ -58,6 +57,10 @@ flange convention), not +z. The 2F-85 finger pads span 0.091-0.148 m from the fl
 TCP between the pads, slightly towards the tips. ``scripts/check_reset_pose.py`` prints the gripper's
 orientation in the wrist frame and ``scripts/check_scripted_grasp.py`` checks a full pick.
 """
+
+ARM_MAX_JOINT_SPEED = 1.0
+"""Arm joint speed limit [rad/s] (~57 deg/s), enforced by the physics engine. The UR7e can do
+180 deg/s; a third of that keeps pick-and-place motions calm enough for a real arm."""
 
 GRIPPER_AXIS = (0.0, 1.0, 0.0)
 """Direction the gripper points (flange to fingertips) in the ``wrist_3_link`` frame."""
@@ -150,25 +153,26 @@ UR7E_ROBOTIQ_2F85_CFG = ArticulationCfg(
     ),
     actuators={
         # UR7e datasheet / joint_limits.yaml: 150 Nm on base, shoulder, elbow; 28 Nm on the wrists;
-        # 180 deg/s on every joint. PD gains are the ones Isaac Lab uses for the UR10e.
+        # 180 deg/s on every joint, capped here to ARM_MAX_JOINT_SPEED.
+        # PD gains are the ones Isaac Lab uses for the UR10e.
         "shoulder": ImplicitActuatorCfg(
             joint_names_expr=["shoulder_.*"],
             joint_effort_limit=150.0,
-            joint_velocity_limit=math.pi,
+            joint_velocity_limit=ARM_MAX_JOINT_SPEED,
             stiffness=1320.0,
             damping=72.6636085,
         ),
         "elbow": ImplicitActuatorCfg(
             joint_names_expr=["elbow_joint"],
             joint_effort_limit=150.0,
-            joint_velocity_limit=math.pi,
+            joint_velocity_limit=ARM_MAX_JOINT_SPEED,
             stiffness=600.0,
             damping=34.64101615,
         ),
         "wrist": ImplicitActuatorCfg(
             joint_names_expr=["wrist_.*"],
             joint_effort_limit=28.0,
-            joint_velocity_limit=math.pi,
+            joint_velocity_limit=ARM_MAX_JOINT_SPEED,
             stiffness=216.0,
             damping=29.39387691,
         ),

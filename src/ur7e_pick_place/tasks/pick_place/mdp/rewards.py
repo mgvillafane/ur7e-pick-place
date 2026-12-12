@@ -30,6 +30,7 @@ __all__ = [
     "cube_placed",
     "gripper_pointing_down",
     "reach_cube",
+    "retreat_after_place",
 ]
 
 
@@ -140,3 +141,25 @@ def cube_placed(
     still = torch.linalg.norm(cube.data.root_lin_vel_w.torch, dim=1) < max_speed
     released = robot.data.joint_pos.torch[:, gripper_cfg.joint_ids].max(dim=1).values < gripper_open_below
     return (on_target_xy & on_table & still & released).float()
+
+
+def retreat_after_place(
+    env: ManagerBasedRLEnv,
+    std: float,
+    retreat_height: float,
+    tcp_offset: tuple[float, float, float],
+    axis: tuple[float, float, float],
+    placed_params: dict,
+    robot_cfg: SceneEntityCfg,
+    cube_cfg: SceneEntityCfg = SceneEntityCfg("cube"),
+) -> torch.Tensor:
+    """Stage 6: once the cube is placed, rest the gripper ``retreat_height`` above it, pointing down.
+
+    Without it nothing is asked of the arm after letting go, and run 3 swung it away into a
+    contorted pose. ``placed_params`` are the parameters of :func:`cube_placed`.
+    """
+    placed = cube_placed(env, cube_cfg=cube_cfg, **placed_params)
+    goal = cube_pos_b(env, robot_cfg, cube_cfg).clone()
+    goal[:, 2] += retreat_height
+    dist = torch.linalg.norm(tcp_pos_b(env, robot_cfg, tcp_offset) - goal, dim=1)
+    return placed * (1.0 - torch.tanh(dist / std)) * gripper_pointing_down(env, axis, robot_cfg)

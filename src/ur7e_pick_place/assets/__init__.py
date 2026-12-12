@@ -2,6 +2,7 @@
 
 from .ur7e import (
     ARM_JOINTS,
+    ARM_MAX_JOINT_SPEED,
     EE_BODY_NAME,
     GRIPPER_AXIS,
     GRIPPER_CLOSED,
@@ -14,6 +15,7 @@ from .ur7e import (
 __all__ = [
     "GRIPPER_AXIS",
     "ARM_JOINTS",
+    "ARM_MAX_JOINT_SPEED",
     "EE_BODY_NAME",
     "GRIPPER_CLOSED",
     "GRIPPER_JOINT",

@@ -184,6 +184,9 @@ class CommandsCfg:
 class ActionsCfg:
     """7 numbers per step: 6 arm joint deltas + 1 gripper command (>= 0 open, < 0 close)."""
 
+    # The 0.1 rad step is larger than ARM_MAX_JOINT_SPEED allows per policy step (1/30 s); the
+    # physics engine caps the speed. A step matched to the limit (0.033) cut exploration so much
+    # that run 4 never discovered grasping.
     arm_action = mdp.RelativeJointPositionActionCfg(
         asset_name="robot", joint_names=ARM_JOINTS, scale=0.1, use_zero_offset=True
     )
@@ -258,6 +261,16 @@ class EventCfg:
     )
 
 
+PLACED_PARAMS = {
+    "xy_threshold": 0.03,
+    "z_threshold": 0.01,
+    "max_speed": 0.05,
+    "gripper_open_below": 0.2,
+    "command_name": "place_target",
+    "gripper_cfg": ROBOT_GRIPPER,
+}
+
+
 @configclass
 class RewardsCfg:
     """Staged rewards: each stage pays more than the previous one (see mdp/rewards.py)."""
@@ -301,21 +314,28 @@ class RewardsCfg:
         },
     )
     # 5. let go with the cube on the target (also the success metric)
-    placed = RewTerm(
-        func=mdp.cube_placed,
-        weight=25.0,
+    placed = RewTerm(func=mdp.cube_placed, weight=25.0, params=PLACED_PARAMS)
+    # 6. then back off calmly: gripper 15 cm above the cube, pointing down
+    retreat = RewTerm(
+        func=mdp.retreat_after_place,
+        weight=5.0,
         params={
-            "xy_threshold": 0.03,
-            "z_threshold": 0.01,
-            "max_speed": 0.05,
-            "gripper_open_below": 0.2,
-            "command_name": "place_target",
-            "gripper_cfg": ROBOT_GRIPPER,
+            "std": 0.1,
+            "retreat_height": 0.15,
+            "tcp_offset": TCP_OFFSET,
+            "axis": GRIPPER_AXIS,
+            "placed_params": PLACED_PARAMS,
+            "robot_cfg": ROBOT_TCP,
         },
     )
     # smoothness penalties
     action_rate = RewTerm(func=mdp.action_rate_l2, weight=-1e-3)
-    joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-1e-4, params={"asset_cfg": ROBOT_ARM})
+    joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-1e-3, params={"asset_cfg": ROBOT_ARM})
+    # any arm joint over ARM_MAX_JOINT_SPEED (the physics engine caps the drives, but contacts can
+    # still spin the light wrist joints faster); logged as Episode_Reward/joint_speed_over_limit
+    joint_speed_over_limit = RewTerm(
+        func=mdp.joint_vel_limits, weight=-2.0, params={"soft_ratio": 1.0, "asset_cfg": ROBOT_ARM}
+    )
 
 
 @configclass

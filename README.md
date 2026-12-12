@@ -5,13 +5,14 @@ a cube from a pick zone and place it on a target in a place zone. The project us
 and **Isaac Sim 6.2** with **PPO** (RSL-RL), and runs on an NVIDIA cloud GPU (tested on an NVIDIA Brev
 L40S instance with NVIDIA's official Isaac Lab container).
 
-> **Status: picks and places.** Run 3 (3000 iterations, ~70 min on an L40S) grasps the cube from
-> above, carries it to the target and lets go there in under a second; the cube then rests on the
-> target for ~90% of each episode. Still rough: after placing, the arm swings away into an awkward
-> pose, and it moves at the joint speed limits. See [Training results](#training-results). Videos:
-> [untrained](media/random_agent.mp4), [run 1](media/trained_v1_closeup.mp4) (pokes the cube sideways),
-> [run 2](media/run2_final_closeup.mp4) (picks and carries, hovers),
-> [run 3](media/run3_final_closeup.mp4) (picks and places).
+> **Status: picks and places, with arm joints capped at 1 rad/s.** The current policy (run 3,
+> fine-tuned under the speed cap) grasps the cube from above, carries it to the target and lets go;
+> the cube rests on the target for ~80% of each episode. Still rough: after letting go the arm folds
+> away into an awkward pose (the retreat reward has not taken effect yet). See
+> [Training results](#training-results). Videos: [untrained](media/random_agent.mp4),
+> [run 1](media/trained_v1_closeup.mp4) (pokes the cube sideways), [run 2](media/run2_final_closeup.mp4)
+> (picks and carries, hovers), [run 3](media/run3_final_closeup.mp4) (picks and places, full speed),
+> [speed-capped](media/run4_speedcap_closeup.mp4) (picks and places at 1 rad/s).
 
 ---
 
@@ -227,6 +228,31 @@ Each was fixed and checked on the L40S; the scripts in `scripts/` reproduce the 
 If you change the robot or its gains, rerun `bash scripts/vm.sh check` before a long training run.
 
 ## Training results
+
+**Speed cap and retreat (runs 4-6).** Arm joints are capped at `ARM_MAX_JOINT_SPEED` = 1 rad/s
+(57 deg/s, a third of the UR7e's 180 deg/s) by the physics engine, with a penalty for any arm joint
+over it (`joint_speed_over_limit`: contacts can still spin the light wrist joints faster), a 10x
+`joint_vel` penalty, and a new `retreat` reward (once placed, gripper 15 cm above the cube, pointing
+down).
+
+| Run | Change | Result |
+|---|---|---|
+| 4 | cap + action step shrunk to 0.033 rad | reaches the cube, never grasps: the smaller step cut exploration (action noise collapsed to 0.2) |
+| 5 | cap, action step back to 0.1 rad | picks and carries, holds the cube on the target without letting go (`placed` 0) |
+| 6 | run 3's policy fine-tuned 1500 iterations under the cap | **places: `placed` 20.3/25**, over-speed penalty ~0.01 |
+| | | `retreat` 0.05/5: the post-place swing is **not** fixed |
+
+The scripted IK pick still lifts the cube in 16/16 envs at 1 rad/s, so the cap is physically fine;
+learning it from scratch is the hard part. Run 6 is the current policy. To fine-tune from a
+checkpoint yourself:
+
+```bash
+bash scripts/vm.sh train --checkpoint /projects/ur7e-pick-place/logs/rsl_rl/ur7e_pick_place/<run>/model_<n>.pt --max_iterations 1500
+```
+
+Ideas for the retreat (not tried): end the episode on success and hand over to a scripted retreat
+(common on real cells), or lower the action noise (run 3's policy explores with std ~10, which makes
+any precise post-place pose hard to learn).
 
 **Run 3** (run 2 + `lift` keeps paying while the cube is within `descend_radius` of the target):
 
