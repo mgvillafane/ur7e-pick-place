@@ -271,7 +271,12 @@ class RewardsCfg:
         func=mdp.gripper_pointing_down, weight=0.5, params={"axis": GRIPPER_AXIS, "robot_cfg": ROBOT_TCP}
     )
     # 2. lift it
-    lift = RewTerm(func=mdp.cube_lifted, weight=15.0, params={"minimal_height": LIFT_HEIGHT})
+    # (keeps paying over the target, so setting the cube down never pays less than holding it up)
+    lift = RewTerm(
+        func=mdp.cube_lifted,
+        weight=15.0,
+        params={"minimal_height": LIFT_HEIGHT, "command_name": "place_target", "descend_radius": DESCEND_RADIUS},
+    )
     # 3-4. carry it over the target, then lower it (coarse pull + precise finish)
     carry = RewTerm(
         func=mdp.carry_to_target,

@@ -74,11 +74,23 @@ def gripper_pointing_down(
 def cube_lifted(
     env: ManagerBasedRLEnv,
     minimal_height: float,
+    command_name: str | None = None,
+    descend_radius: float = 0.0,
     robot_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
     cube_cfg: SceneEntityCfg = SceneEntityCfg("cube"),
 ) -> torch.Tensor:
-    """Stage 2: 1 while the cube centre is above ``minimal_height`` (robot base frame), else 0."""
-    return (cube_pos_b(env, robot_cfg, cube_cfg)[:, 2] > minimal_height).float()
+    """Stage 2: 1 while the cube centre is above ``minimal_height`` (robot base frame), else 0.
+
+    With ``command_name``, it also pays while the cube is within ``descend_radius`` of the target
+    horizontally. Otherwise lowering the cube onto the target switches this reward off before
+    ``cube_placed`` can pay, and the policy learns to hover over the target instead (run 2).
+    """
+    cube_b = cube_pos_b(env, robot_cfg, cube_cfg)
+    active = cube_b[:, 2] > minimal_height
+    if command_name is not None:
+        xy_dist = torch.linalg.norm(cube_b[:, :2] - target_pos_b(env, command_name)[:, :2], dim=1)
+        active = active | (xy_dist < descend_radius)
+    return active.float()
 
 
 def carry_to_target(

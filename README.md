@@ -5,11 +5,13 @@ a cube from a pick zone and place it on a target in a place zone. The project us
 and **Isaac Sim 6.2** with **PPO** (RSL-RL), and runs on an NVIDIA cloud GPU (tested on an NVIDIA Brev
 L40S instance with NVIDIA's official Isaac Lab container).
 
-> **Status: picks and carries, doesn't place yet.** Run 2 (3000 iterations, ~75 min on an L40S)
-> grasps the cube from above, lifts it and carries it over the target, then hovers there instead of
-> setting it down; see [Training results](#training-results). Videos:
+> **Status: picks and places.** Run 3 (3000 iterations, ~70 min on an L40S) grasps the cube from
+> above, carries it to the target and lets go there in under a second; the cube then rests on the
+> target for ~90% of each episode. Still rough: after placing, the arm swings away into an awkward
+> pose, and it moves at the joint speed limits. See [Training results](#training-results). Videos:
 > [untrained](media/random_agent.mp4), [run 1](media/trained_v1_closeup.mp4) (pokes the cube sideways),
-> [run 2](media/run2_final_closeup.mp4) (picks and carries).
+> [run 2](media/run2_final_closeup.mp4) (picks and carries, hovers),
+> [run 3](media/run3_final_closeup.mp4) (picks and places).
 
 ---
 
@@ -226,6 +228,24 @@ If you change the robot or its gains, rerun `bash scripts/vm.sh check` before a 
 
 ## Training results
 
+**Run 3** (run 2 + `lift` keeps paying while the cube is within `descend_radius` of the target):
+
+| | iteration 150 | iteration 600 | iteration 1732 | iteration 2999 |
+|---|---|---|---|---|
+| Mean reward | | | 408 | 414 |
+| `lift` (max 15) | | | 13.9 | 13.9 |
+| `carry` (max 16) | | | 13.6 | 13.7 |
+| `placed` (max 25) | 4.2 | 17.8 | 22.3 | 22.4 |
+| cube knocked off (episodes) | | | 0.6 % | 0.5 % |
+
+Removing the reward dip during the descent was enough: placing appears within ~150 iterations.
+`placed` 22.4/25 means the cube sits released on the target ~90% of every 8 s episode. `reach` is
+low (0.07) because the gripper leaves after letting go, which is fine.
+
+Next improvements (not done): reward a calm retreat pose after placing (or end the episode on
+success), raise the `gripper_down` weight, and penalise joint speed harder so the motion is smooth
+enough for a real arm.
+
 **Run 2** (after the TCP / ready-pose fix, the gripper-down reward and entropy 0.01; 3000 iterations):
 
 | | iteration 118 | iteration 1132 | iteration 2999 |
@@ -240,7 +260,7 @@ It learned to pick and carry within ~100 iterations, then settled on hovering ov
 Likely reason, from the reward weights: lowering the cube the last 4 cm switches `lift` (15) off
 before `placed` (25) can pay, so the reward per step drops from ~36 (hovering) to ~21 during the
 descent, then rises to ~46 only once the cube rests on the target **and** the gripper opens. The
-policy doesn't cross that dip. Planned fix (run 3): keep `lift` paying while the cube is within
+policy doesn't cross that dip. Fix (applied in run 3): keep `lift` paying while the cube is within
 `descend_radius` of the target, so setting it down never pays less than holding it up.
 
 
