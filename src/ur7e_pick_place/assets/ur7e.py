@@ -167,27 +167,33 @@ UR7E_ROBOTIQ_2F85_CFG = ArticulationCfg(
             stiffness=216.0,
             damping=29.39387691,
         ),
-        # Robotiq 2F-85: same layout as Isaac Lab's UR10e_ROBOTIQ_2F_85_CFG
+        # Robotiq 2F-85: same layout as Isaac Lab's UR10e_ROBOTIQ_2F_85_CFG, plus a little armature and
+        # damping. Without them the closed-loop finger linkage blew up (NaN) when the policy pushed the
+        # gripper into the table: 325 of 4096 envs within 300 random steps; with them, none
+        # (scripts/check_stability.py).
         "gripper_drive": ImplicitActuatorCfg(
             joint_names_expr=[GRIPPER_JOINT],  # "right_outer_knuckle_joint" mimics it
             joint_effort_limit=10.0,
             joint_velocity_limit=1.0,
             stiffness=11.25,
             damping=0.1,
+            armature=0.01,
         ),
         "gripper_finger": ImplicitActuatorCfg(
             joint_names_expr=[".*_inner_finger_joint"],
             joint_effort_limit=1.0,
             joint_velocity_limit=1.0,
             stiffness=0.2,
-            damping=0.001,
+            damping=0.01,
+            armature=0.01,
         ),
         "gripper_passive": ImplicitActuatorCfg(
             joint_names_expr=[".*_inner_finger_knuckle_joint", "right_outer_knuckle_joint"],
             joint_effort_limit=1.0,
             joint_velocity_limit=1.0,
             stiffness=0.0,
-            damping=0.0,
+            damping=0.01,
+            armature=0.01,
         ),
     },
 )

@@ -27,7 +27,7 @@ from isaaclab.utils import configclass, replace
 from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 from isaaclab.visualizers import VisualizerCfg
 from isaaclab_physx.physics import PhysxCfg
-from isaaclab_physx.sim.schemas import PhysxRigidBodyCfg
+from isaaclab_physx.sim.schemas import PhysxCollisionCfg, PhysxRigidBodyCfg
 
 from ur7e_pick_place.assets import (
     ARM_JOINTS,
@@ -137,7 +137,8 @@ class PickPlaceSceneCfg(InteractiveSceneCfg):
                 disable_gravity=False,
             ),
             mass_props=sim_utils.MassCfg(mass=0.1),
-            collision_props=sim_utils.UsdPhysicsCollisionCfg(),
+            # small contact offset, as in Isaac Lab's gear-assembly task with this gripper
+            collision_props=PhysxCollisionCfg(contact_offset=0.005, rest_offset=0.0),
             physics_material=RigidBodyMaterialCfg(static_friction=1.0, dynamic_friction=1.0),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.15, 0.45, 0.9)),
         ),
@@ -343,7 +344,11 @@ class UR7ePickPlaceEnvCfg(ManagerBasedRLEnvCfg):
         # authored for PhysX in the Isaac Sim asset
         self.sim.physics = PhysxCfg(
             bounce_threshold_velocity=0.01,
-            gpu_max_rigid_patch_count=4 * 5 * 2**15,
+            # large contact buffers: overflowing them silently drops contacts and robots explode
+            # (values from Isaac Lab's gear-assembly task, which uses the same gripper)
+            gpu_collision_stack_size=2**30,
+            gpu_max_rigid_contact_count=2**23,
+            gpu_max_rigid_patch_count=2**23,
             gpu_found_lost_pairs_capacity=2**26,
         )
         # camera for the viewer
