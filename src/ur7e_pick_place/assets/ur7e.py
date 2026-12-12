@@ -129,7 +129,7 @@ UR7E_ROBOTIQ_2F85_CFG = ArticulationCfg(
     init_state=ArticulationCfg.InitialStateCfg(
         # "ready" pose: arm reaching forward (+x), gripper pointing straight down at the table
         joint_pos={
-            "shoulder_pan_joint": math.pi,
+            "shoulder_pan_joint": 0.0,  # arm faces +x (the table); pi would face backwards in this USD
             "shoulder_lift_joint": -1.5707963267948966,
             "elbow_joint": 1.5707963267948966,
             "wrist_1_joint": -1.5707963267948966,

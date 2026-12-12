@@ -347,7 +347,8 @@ class UR7ePickPlaceEnvCfg(ManagerBasedRLEnvCfg):
             gpu_found_lost_pairs_capacity=2**26,
         )
         # camera for the viewer
-        self.sim.default_visualizer_cfg = VisualizerCfg(eye=(1.6, -1.4, 0.9), lookat=(0.45, 0.0, 0.05))
+        # eye/lookat are world coordinates; the env grid is centred on the world origin
+        self.sim.default_visualizer_cfg = VisualizerCfg(eye=(3.2, -3.2, 2.3), lookat=(0.0, 0.0, 0.0))
 
     def play_mode(self):
         super().play_mode()
