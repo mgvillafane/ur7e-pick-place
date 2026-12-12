@@ -2,13 +2,14 @@
 
 A Universal Robots **UR7e** arm with a **Robotiq 2F-85** gripper learns, by trial and error, to pick
 a cube from a pick zone and place it on a target in a place zone. The project uses **Isaac Lab 3.0**
-and **Isaac Sim 6.2** with **PPO** (RSL-RL), and is meant to run on an NVIDIA cloud GPU (NVIDIA Brev's
-"Isaac Launchable").
+and **Isaac Sim 6.2** with **PPO** (RSL-RL), and runs on an NVIDIA cloud GPU (tested on an NVIDIA Brev
+L40S instance with NVIDIA's official Isaac Lab container).
 
-> **Status: untested first version.** The code follows the Isaac Lab 3.0 API (checked against the
-> `v3.0.0` source) and passes the static checks in `tests/`, but it has not yet run on a GPU. Expect
-> to fix a name or two on the first run. [First run checklist](#first-run-checklist) covers the
-> likely ones.
+> **Status: reaches, doesn't pick yet.** The scene builds, the physics is stable (4096 envs × 1000
+> random steps, no failures) and PPO trains without crashing. The first full run (3000 iterations,
+> ~55 min on an L40S) learned to bring the gripper to the cube but never lifted it; see
+> [Training results](#training-results). Videos: [untrained](media/random_agent.mp4),
+> [after training](media/trained_v1_reach_only.mp4).
 
 ---
 
@@ -86,7 +87,12 @@ we load NVIDIA's `ur5e.usd` with the **UR7e joint limits** (150 Nm base/shoulder
 ur7e-pick-place/
 ├── pyproject.toml                    # registers the tasks with Isaac Lab (entry point "isaaclab.tasks")
 ├── scripts/
-│   ├── setup_brev.sh                 # install into the launchable's Isaac Lab environment
+│   ├── setup_vm_container.sh         # plain GPU VM: start NVIDIA's container, apply fixes, install (tested)
+│   ├── vm.sh                         # plain GPU VM: smoke | train | log | video | check
+│   ├── check_reset_pose.py           # where the gripper, cube and target are at reset
+│   ├── check_stability.py            # physics check: exploding joints, NaN observations
+│   ├── inspect_robot_usd.py          # list a robot USD's articulation roots, joints and links
+│   ├── setup_brev.sh                 # Isaac Launchable: install into its Isaac Lab environment
 │   ├── smoke_test.sh                 # random actions, streamed to the viewer (first thing to run)
 │   ├── train.sh                      # headless training
 │   ├── play.sh                       # watch the trained policy in Isaac Sim
@@ -99,12 +105,40 @@ ur7e-pick-place/
 │       ├── mdp/                      # task-specific observation / reward / termination functions
 │       └── agents/rsl_rl_ppo_cfg.py  # PPO hyper-parameters
 ├── docs/explainer.html               # visual explainer of the task (open in a browser)
+├── media/                            # Isaac Sim renders: untrained robots, first trained policy
 └── tests/test_static.py              # checks that run without a GPU
 ```
 
 ---
 
+## Run it on a plain GPU VM (tested)
+
+This is how the project was run: a Brev **L40S** instance (Ubuntu 22.04, NVIDIA driver, Docker with
+the NVIDIA Container Toolkit) and NVIDIA's `nvcr.io/nvidia/isaac-lab:3.0.0` image. On the VM:
+
+```bash
+mkdir -p ~/projects && cd ~/projects
+git clone https://github.com/<your-user>/ur7e-pick-place.git && cd ur7e-pick-place
+bash scripts/setup_vm_container.sh   # once: container, fixes, shader warm-up, install (~15 min + image pull)
+bash scripts/vm.sh smoke             # random actions -> logs/random_agent/UR7e-PickPlace/videos/play/clip_0000.mp4
+bash scripts/vm.sh train             # 4096 envs, 3000 iterations, ~1 h on an L40S, in the background
+bash scripts/vm.sh log               # training progress
+bash scripts/vm.sh video             # latest checkpoint -> logs/rsl_rl/ur7e_pick_place/<run>/videos/play/
+```
+
+Logs, checkpoints and videos land in the project's `logs/` folder (git-ignored), so you can open them
+from VS Code connected to the VM. **Stop the instance in the Brev console when you're done.**
+
+`setup_vm_container.sh` applies three fixes the bare image needs:
+
+* Kit's cache, data and log folders must be writable by the container user, or Isaac Sim crashes
+  at startup (NVIDIA's launchable does the same).
+* `OPENBLAS_NUM_THREADS=1`: OpenBLAS worker threads sometimes crash Kit when it forks at startup.
+* MoviePy, which `--video` needs and the image doesn't include.
+
 ## Run it on NVIDIA Brev (Isaac Launchable)
+
+*Not tested; the plain VM route above is.*
 
 **Prerequisites:** a Brev account and a running **Isaac Launchable** on a GPU **with RT cores**
 (e.g. **L40S**). See NVIDIA's [Isaac Launchable docs](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/installation/install_advanced_cloud_setup_launchable.html).
@@ -168,21 +202,44 @@ Open `/viewer/` again. The target is shown as a coordinate frame marker.
 
 ---
 
-## First-run checklist
+## What the first GPU runs found
 
-Isaac Lab stops with a clear error listing the **available names** if something doesn't match.
-Fix it in `src/ur7e_pick_place/assets/ur7e.py`:
+Each was fixed and checked on the L40S; the scripts in `scripts/` reproduce the checks.
 
-1. **`Gripper` variant not found** on `ur5e.usd`: the UR10e asset has a `Robotiq_2f_85` variant, and
-   the UR5e asset is expected to match. If yours doesn't, set `UR7E_GRIPPER_VARIANT` to the name the
-   error lists, or use a USD with the gripper attached (`UR7E_USD_PATH`).
-2. **Joint name doesn't match** (e.g. `.*_inner_finger_knuckle_joint`): copy the right names from the
-   error into `init_state.joint_pos` and the gripper actuators.
-3. **Body `wrist_3_link` not found**: set `EE_BODY_NAME` to the last arm link listed.
-4. **TCP in the wrong place**: in play mode, check that the gripper closes around the cube. If it
-   misses, adjust `TCP_OFFSET` (the tool axis may be +x or +y instead of +z, length ≈ 0.15 m).
-5. **Robot points away from the table**: the ready pose uses `shoulder_pan_joint = π` (like Isaac
-   Lab's UR10e). If the arm faces −x, set it to `0.0`.
+1. **Two articulations under `Robot`.** NVIDIA's `ur5e.usd` marks its `Robotiq_2f_85` gripper variant
+   as a second articulation root (`ur10e.usd` doesn't). `assets/ur7e.py` writes a small USD layer over
+   `ur5e.usd` that selects the gripper and removes that extra root (`inspect_robot_usd.py`).
+2. **Arm facing backwards.** With `shoulder_pan_joint = π` (as for Isaac Lab's UR10e) the gripper
+   started 0.5 m behind the robot. The ready pose now uses `0.0`; the gripper starts about 0.35 m above
+   the table and the 0.15 m TCP offset points straight down (`check_reset_pose.py`).
+3. **Physics blow-up when the gripper hits the table.** The closed-loop finger linkage failed under
+   contact and the whole robot went to NaN, which crashed PPO at iteration 4 (325 of 4096 envs failed
+   within 300 random steps). Small armature and damping on the gripper joints fixed it
+   (`check_stability.py`: no failures in 4096 envs × 1000 steps).
+
+If you change the robot or its gains, rerun `bash scripts/vm.sh check` before a long training run.
+
+## Training results
+
+**Run 1** (3000 iterations, 4096 envs, 295 M steps, ~55 min on an L40S):
+
+| | iteration 0 | iteration 82 | iteration 2999 |
+|---|---|---|---|
+| Mean reward | −0.01 | 7.41 | 7.78 |
+| `Episode_Reward/reach` (max 1) | 0.00 | 0.93 | 0.97 |
+| `lift`, `carry`, `carry_fine`, `placed` | 0 | 0 | 0 |
+| Entropy loss | 9.9 | | −9.1 |
+
+The policy learned to park the gripper on the cube within ~80 iterations, then stopped exploring
+(entropy collapsed) without ever lifting it: a local optimum where reaching pays and nothing it tries
+pays more. Likely contributors, not yet tested:
+
+* **Slow gripper vs. random actions.** The gripper drive is limited to 1 rad/s, so closing takes
+  ~0.8 s (24 policy steps) of consistent "close" commands. A random policy flips the sign every step,
+  so the fingers rarely close on the cube.
+* **Nothing pays for grasping itself.** The first reward after reaching needs the cube 4 cm up.
+* **Whether the 2F-85 can hold the cube at all** (finger friction, grip force) hasn't been tested with
+  a scripted grasp.
 
 ---
 
