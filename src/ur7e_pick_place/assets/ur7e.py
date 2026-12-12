@@ -58,8 +58,57 @@ closing next to the cube instead of around it when you play the task, adjust thi
 instead of z, depending on how the USD was authored).
 """
 
-UR7E_USD_PATH = os.environ.get("UR7E_USD_PATH", f"{ISAAC_NUCLEUS_DIR}/Robots/UniversalRobots/ur5e/ur5e.usd")
-GRIPPER_VARIANT = os.environ.get("UR7E_GRIPPER_VARIANT", "Robotiq_2f_85")
+UR5E_USD = f"{ISAAC_NUCLEUS_DIR}/Robots/UniversalRobots/ur5e/ur5e.usd"
+GRIPPER_VARIANT = "Robotiq_2f_85"
+
+
+def _ur5e_with_attached_gripper() -> str:
+    """Write (once) a small USD layer over NVIDIA's ``ur5e.usd`` and return its path.
+
+    With its ``Robotiq_2f_85`` variant, ``ur5e.usd`` (Isaac Sim 6.2) marks the gripper as a second
+    articulation root (``/ur5e/Gripper/Robotiq_2F_85``), unlike ``ur10e.usd``. Isaac Lab needs one
+    articulation per robot, so this layer selects the gripper variant and deletes that extra root:
+    the gripper then joins the arm's articulation through its fixed joint, as on the UR10e.
+    Check with ``scripts/inspect_robot_usd.py <this file>``: it should list one articulation root.
+    """
+    cache_dir = os.path.join(os.path.expanduser("~"), ".cache", "ur7e_pick_place")
+    os.makedirs(cache_dir, exist_ok=True)
+    path = os.path.join(cache_dir, "ur7e_robotiq_2f85.usda")
+    layer = f"""#usda 1.0
+(
+    defaultPrim = "ur7e"
+)
+
+def Xform "ur7e" (
+    prepend references = @{UR5E_USD}@
+    variants = {{
+        string Gripper = "{GRIPPER_VARIANT}"
+    }}
+)
+{{
+    over "Gripper"
+    {{
+        over "Robotiq_2F_85" (
+            delete apiSchemas = ["PhysicsArticulationRootAPI", "PhysxArticulationAPI"]
+        )
+        {{
+        }}
+    }}
+}}
+"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == layer:
+                return path
+    except FileNotFoundError:
+        pass
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(layer)
+    return path
+
+
+# Set UR7E_USD_PATH to use your own UR7e USD instead (one articulation root, same joint/link names).
+UR7E_USD_PATH = os.environ.get("UR7E_USD_PATH") or _ur5e_with_attached_gripper()
 
 ##
 # Articulation config
@@ -67,8 +116,7 @@ GRIPPER_VARIANT = os.environ.get("UR7E_GRIPPER_VARIANT", "Robotiq_2f_85")
 
 UR7E_ROBOTIQ_2F85_CFG = ArticulationCfg(
     spawn=sim_utils.UsdFileCfg(
-        usd_path=UR7E_USD_PATH,
-        variants={"Gripper": GRIPPER_VARIANT},
+        usd_path=UR7E_USD_PATH,  # gripper variant is selected inside the layer
         # gravity is compensated, like on the real controller
         rigid_props=PhysxRigidBodyCfg(disable_gravity=True, max_depenetration_velocity=5.0),
         articulation_props=[
