@@ -5,11 +5,11 @@ a cube from a pick zone and place it on a target in a place zone. The project us
 and **Isaac Sim 6.2** with **PPO** (RSL-RL), and runs on an NVIDIA cloud GPU (tested on an NVIDIA Brev
 L40S instance with NVIDIA's official Isaac Lab container).
 
-> **Status: reaches, doesn't pick yet.** The scene builds, the physics is stable (4096 envs × 1000
-> random steps, no failures) and PPO trains without crashing. The first full run (3000 iterations,
-> ~55 min on an L40S) learned to bring the gripper to the cube but never lifted it; see
-> [Training results](#training-results). Videos: [untrained](media/random_agent.mp4),
-> [after training](media/trained_v1_reach_only.mp4), [after training, close-up](media/trained_v1_closeup.mp4).
+> **Status: picks and carries, doesn't place yet.** Run 2 (3000 iterations, ~75 min on an L40S)
+> grasps the cube from above, lifts it and carries it over the target, then hovers there instead of
+> setting it down; see [Training results](#training-results). Videos:
+> [untrained](media/random_agent.mp4), [run 1](media/trained_v1_closeup.mp4) (pokes the cube sideways),
+> [run 2](media/run2_final_closeup.mp4) (picks and carries).
 
 ---
 
@@ -217,11 +217,34 @@ Each was fixed and checked on the L40S; the scripts in `scripts/` reproduce the 
    within 300 random steps). Small armature and damping on the gripper joints fixed it
    (`check_stability.py`: no failures in 4096 envs × 1000 steps).
 
+4. **Gripper pointing sideways.** In `ur5e.usd` the gripper sticks out along `wrist_3_link` **+y**,
+   not +z, so the tool point 15 cm along +z was empty air and run 1 could never grasp. The TCP is now
+   (0, 0.13, 0), the ready pose points the gripper down (`find_ready_pose.py`), and a scripted
+   IK pick lifts the cube in 16/16 envs (`check_scripted_grasp.py`).
+
 If you change the robot or its gains, rerun `bash scripts/vm.sh check` before a long training run.
 
 ## Training results
 
-**Run 1** (3000 iterations, 4096 envs, 295 M steps, ~55 min on an L40S):
+**Run 2** (after the TCP / ready-pose fix, the gripper-down reward and entropy 0.01; 3000 iterations):
+
+| | iteration 118 | iteration 1132 | iteration 2999 |
+|---|---|---|---|
+| Mean reward | 199 | 255 | 255 |
+| `lift` (max 15) | 12.6 | 14.1 | 14.2 |
+| `carry` (max 16) | 10.3 | 13.9 | 13.9 |
+| `carry_fine` (max 5) | 0.5 | 2.6 | 2.6 |
+| `placed` (max 25) | 0.15 | 0 | 0 |
+
+It learned to pick and carry within ~100 iterations, then settled on hovering over the target.
+Likely reason, from the reward weights: lowering the cube the last 4 cm switches `lift` (15) off
+before `placed` (25) can pay, so the reward per step drops from ~36 (hovering) to ~21 during the
+descent, then rises to ~46 only once the cube rests on the target **and** the gripper opens. The
+policy doesn't cross that dip. Planned fix (run 3): keep `lift` paying while the cube is within
+`descend_radius` of the target, so setting it down never pays less than holding it up.
+
+
+**Run 1** (before the TCP fix; 3000 iterations, 4096 envs, 295 M steps, ~55 min on an L40S):
 
 | | iteration 0 | iteration 82 | iteration 2999 |
 |---|---|---|---|
