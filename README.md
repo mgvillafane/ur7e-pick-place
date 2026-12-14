@@ -5,14 +5,16 @@ a cube from a pick zone and place it on a target in a place zone. The project us
 and **Isaac Sim 6.2** with **PPO** (RSL-RL), and runs on an NVIDIA cloud GPU (tested on an NVIDIA Brev
 L40S instance with NVIDIA's official Isaac Lab container).
 
-> **Status: picks and places, with arm joints capped at 1 rad/s.** The current policy (run 3,
-> fine-tuned under the speed cap) grasps the cube from above, carries it to the target and lets go;
-> the cube rests on the target for ~80% of each episode. Still rough: after letting go the arm folds
-> away into an awkward pose (the retreat reward has not taken effect yet). See
-> [Training results](#training-results). Videos: [untrained](media/random_agent.mp4),
-> [run 1](media/trained_v1_closeup.mp4) (pokes the cube sideways), [run 2](media/run2_final_closeup.mp4)
-> (picks and carries, hovers), [run 3](media/run3_final_closeup.mp4) (picks and places, full speed),
-> [speed-capped](media/run4_speedcap_closeup.mp4) (picks and places at 1 rad/s).
+> **Status: a full pick-and-place cycle.** The trained policy grasps the cube, places it on the
+> target and lets go; then the cell controller ([`scripts/run_cell.py`](scripts/run_cell.py)) ends the
+> policy's part and runs a scripted retreat back to the ready pose, like a real robot cell. Over 64
+> robots x 30 s: 320 cycles, 0 failures, the cube stayed on the target in 320/320 retreats, ~1.5 s to
+> place, ~5.3 s per full cycle, arm joints capped at 1 rad/s.
+> **Video: [policy + scripted retreat](media/cell_policy_plus_scripted_retreat.mp4).** Earlier videos:
+> [untrained](media/random_agent.mp4), [run 1](media/trained_v1_closeup.mp4) (pokes the cube sideways),
+> [run 2](media/run2_final_closeup.mp4) (picks and carries, hovers), [run 3](media/run3_final_closeup.mp4)
+> (picks and places, full speed), [speed-capped policy alone](media/run4_speedcap_closeup.mp4) (folds the
+> arm away after letting go).
 
 ---
 
@@ -226,6 +228,39 @@ Each was fixed and checked on the L40S; the scripts in `scripts/` reproduce the 
    IK pick lifts the cube in 16/16 envs (`check_scripted_grasp.py`).
 
 If you change the robot or its gains, rerun `bash scripts/vm.sh check` before a long training run.
+
+## Running the cell (policy + scripted retreat)
+
+The policy is only in control until the cube is placed. `scripts/run_cell.py` then runs a fixed
+retreat, so what the policy does after letting go no longer matters:
+
+| Phase | Who | What |
+|---|---|---|
+| POLICY | trained policy | grasp the cube, carry it, place it, open the gripper |
+| LIFT | script (IK) | gripper straight up 5 cm, keeping its tilt, so the open fingers clear the cube |
+| UP | script (IK) | up to 15 cm above the cube, gripper turned to point straight down |
+| HOME | script (joints) | back to the ready pose |
+| | | the episode ends (`cycle_done` termination), a new cube and target spawn |
+
+"Placed" means the cube rests within 3 cm of the target, has stopped moving and the gripper is
+open, for 3 policy steps in a row. The scripted motion goes through the same relative-joint action
+as the policy, so the 1 rad/s cap holds there too (measured: <= 1.0 rad/s in UP and HOME, <= 1.35 in
+LIFT while the fingers still touch the cube). During the policy phase the wrist joints still spike
+above the cap on contact (up to ~6 rad/s); the shoulder and elbow stay at ~1.
+
+On the VM (the video lands in `logs/rsl_rl/ur7e_pick_place/<run>/videos/cell/`; `CELL_STEPS`
+sets the length without a video, e.g. `--num_envs 64` for the statistics above):
+
+```bash
+docker exec -w /workspace/isaaclab isaaclab bash -lc "/opt/isaaclab-venv/bin/isaaclab -p \
+  /projects/ur7e-pick-place/scripts/run_cell.py --task UR7e-PickPlace \
+  --checkpoint /projects/ur7e-pick-place/logs/rsl_rl/ur7e_pick_place/<run>/model_<n>.pt \
+  --num_envs 1 --video --video_length 900"
+```
+
+The training environment is unchanged on purpose: ending *training* episodes on success would
+make hovering with the cube (36 per step until the time-out) pay more than finishing, and the
+policy would stop placing.
 
 ## Training results
 
