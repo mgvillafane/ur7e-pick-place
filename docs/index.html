@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UR7e pick and place</title>
+<meta name="claude:search" content="An explainer website for a simulated robot arm project: a UR7e arm with a Robotiq gripper learns to pick up a cube and place it on a target with reinforcement learning in NVIDIA Isaac Lab. It shows videos of each training run, diagrams of the task and the control loop, the reward design and the scripted retreat that completes each cycle. Engineering datasheet look in cobalt and white.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0c10,#e9ecf7);--mute:light-dark(#4a5068,#a3abc6);
+--cob:light-dark(#1240e0,#5b7dff);--strip:#1240e0;--zone:light-dark(#eef2ff,#131a33);--rule:light-dark(#cfd7f5,#263157);
+--red:light-dark(#d4231a,#ff6b60);--pick:light-dark(#f2c94c,#d9b23f);--place:light-dark(#7fd6b9,#4fb594)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:14px}h3{font-size:19px;line-height:1.2;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--cob)}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.zone{background:var(--zone)}
+header{background:var(--strip);color:#fff}
+header .in{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;padding:14px max(5vw,16px)}
+header b{font:600 18px "Space Grotesk",Inter,sans-serif}
+nav{display:flex;gap:6px 18px;flex-wrap:wrap;overflow-x:auto}
+nav a{color:#fff;text-decoration:none;font-size:15px;padding:6px 0;border-bottom:2px solid transparent}
+nav a:hover,nav a:focus-visible{border-color:#fff;outline:none}
+.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+.lead{font-size:18px;color:var(--mute);margin-top:14px}
+video{width:100%;display:block;background:#000;border:1px solid var(--rule)}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:2px solid var(--ink);margin-top:20px}
+.figs div{padding:12px 10px 12px 0;border-bottom:1px solid var(--rule)}
+.figs b{display:block;font:600 clamp(26px,3vw,34px)/1.1 "Space Grotesk",Inter,sans-serif;color:var(--cob)}
+.figs span{font-size:14px;color:var(--mute)}
+.cap{font-size:14px;color:var(--mute);margin-top:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+figure{margin:0}
+svg{max-width:100%;height:auto;display:block}
+.spec{margin:0;display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);border-top:2px solid var(--ink)}
+.spec dt,.spec dd{margin:0;padding:9px 0;border-bottom:1px solid var(--rule)}
+.spec dt{color:var(--mute);font-size:15px;padding-right:12px}
+.bars{border-top:2px solid var(--ink)}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.2em;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.bar i{display:block;height:14px;background:var(--cob)}
+.bar.neg i{background:var(--red)}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right}
+.bar small{display:block;color:var(--mute);font-size:13px}
+.runs{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
+.run{flex:0 0 min(420px,86%);scroll-snap-align:start;background:var(--bg);border-top:3px solid var(--cob);padding:14px 0 0}
+.run.bad{border-color:var(--red)}
+.run h3 span{color:var(--mute);font-weight:500}
+.run p{font-size:15px}
+.run .fix{border-left:3px solid var(--cob);padding-left:10px}
+.ctl{display:flex;gap:10px;margin:0 0 14px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-top:2px solid var(--ink);margin:6px 0 20px}
+.steps div{padding:12px 12px 12px 0;border-right:1px solid var(--rule)}
+.steps div:last-child{border-right:0}
+.steps b{display:block;font:600 17px "Space Grotesk",Inter,sans-serif}
+.steps .p b{color:var(--cob)}
+.steps span{font-size:14px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--rule);font-size:15px}
+th{border-bottom:2px solid var(--ink);font-weight:600}
+pre{overflow-x:auto;background:var(--zone);padding:14px;margin:0;font-size:14px;border:1px solid var(--rule)}
+code{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:18px 0 6px;gap:10px}
+.codehead button{min-height:36px;font-size:14px}
+ul{padding-left:20px;margin:0}li{margin-bottom:8px;max-width:70ch}
+footer{background:var(--strip);color:#fff;font-size:14px}
+footer p{max-width:none;margin:0}
+@media(max-width:860px){.hero,.two{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:minmax(0,1fr)}.steps div{border-right:0;border-bottom:1px solid var(--rule)}}
+@media(max-width:600px){table{font-size:13px}.bar{grid-template-columns:minmax(0,8em) minmax(0,1fr) 2.8em}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><div class="in"><b>UR7e pick and place</b>
+<nav class="scroll" aria-label="Sections"><a href="#task">Task</a><a href="#learning">Learning</a><a href="#rewards">Rewards</a><a href="#runs">Training runs</a><a href="#cell">Cell controller</a><a href="#stack">Stack</a><a href="#limits">Limits</a></nav></div></header>
+
+<section class="band"><div class="in hero">
+<div>
+<h1>A robot arm that learned to pick and place, then hands over to a script</h1>
+<p class="lead">A simulated Universal Robots UR7e with a Robotiq 2F-85 gripper learns, by trial and error, to pick a cube off one pad and set it on a target that moves every time. When the cube is placed, a fixed scripted motion takes the arm home, as in a real robot cell.</p>
+<video src="media/cell_policy_plus_scripted_retreat.mp4" autoplay muted loop playsinline controls preload="auto" aria-label="Five pick-and-place cycles in 30 seconds"></video>
+<p class="cap">Five full cycles in 30 s. Yellow pad: where the cube appears. Green pad with the arrows: the target.</p>
+</div>
+<div>
+<div class="figs">
+<div><b>320 / 320</b><span>cycles where the cube stayed on the target after the retreat (64 robots, 30 s each)</span></div>
+<div><b>0</b><span>failed or timed-out cycles in that test</span></div>
+<div><b>1.5 s</b><span>average time to pick and place</span></div>
+<div><b>5.3 s</b><span>average full cycle, home to home</span></div>
+<div><b>1 rad/s</b><span>arm joint speed cap (57°/s, a third of the arm's maximum)</span></div>
+<div><b>4,096</b><span>robots simulated in parallel while training</span></div>
+</div>
+<p class="cap">All figures are measured in simulation. Nothing here has run on a physical arm.</p>
+</div>
+</div></section>
+
+<section class="band zone" id="task"><div class="in two">
+<div>
+<h2>The task: move a cube from one pad to a moving target</h2>
+<p>Each simulated robot stands at a table. A 5 cm cube appears somewhere on the yellow pick pad; a target appears somewhere on the green place pad. The robot must grasp the cube, carry it over, set it down on the target and let go. Positions change every episode, so it cannot memorise one motion.</p>
+<dl class="spec">
+<dt>Robot</dt><dd>UR7e arm (6 joints) with a Robotiq 2F-85 two-finger gripper</dd>
+<dt>Cube</dt><dd>5 cm, about 100 g, randomised friction</dd>
+<dt>Pick pad</dt><dd>20 × 20 cm, centred 50 cm ahead and 20 cm to the right</dd>
+<dt>Place pad</dt><dd>20 × 20 cm, centred 50 cm ahead and 20 cm to the left</dd>
+<dt>Success</dt><dd>cube within 3 cm of the target, resting, not moving, gripper open</dd>
+<dt>Episode</dt><dd>8 s of simulated time while training</dd>
+</dl>
+</div>
+<figure>
+<svg viewBox="0 0 420 380" role="img" aria-label="Top view: the robot base sits at the left edge of the table, the pick pad is ahead and to the right, the place pad ahead and to the left.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="60" y="30" width="330" height="320" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/>
+<text x="375" y="52" text-anchor="end" font-size="13" fill="var(--mute)">table, top view</text>
+<rect x="230" y="60" width="110" height="110" fill="var(--place)" opacity=".75"/>
+<text x="285" y="100" text-anchor="middle" font-size="13" fill="currentColor">place pad</text>
+<text x="285" y="118" text-anchor="middle" font-size="12" fill="currentColor">new target</text>
+<text x="285" y="134" text-anchor="middle" font-size="12" fill="currentColor">each episode</text>
+<circle cx="268" cy="150" r="6" fill="none" stroke="var(--red)" stroke-width="2.5"/>
+<rect x="230" y="210" width="110" height="110" fill="var(--pick)" opacity=".8"/>
+<text x="285" y="300" text-anchor="middle" font-size="13" fill="#1a1a1a">pick pad</text>
+<rect x="300" y="236" width="24" height="24" fill="#7fb7e6" stroke="#2d5f8a" stroke-width="1.5"/>
+<text x="312" y="278" text-anchor="middle" font-size="12" fill="#1a1a1a">cube</text>
+<circle cx="90" cy="190" r="26" fill="var(--zone)" stroke="currentColor" stroke-width="2"/>
+<text x="90" y="194" text-anchor="middle" font-size="12" fill="currentColor">base</text>
+<path d="M312 236 C 300 190, 290 180, 268 156" fill="none" stroke="var(--cob)" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<text x="318" y="196" font-size="12" fill="var(--cob)">carry</text>
+<line x1="90" y1="360" x2="390" y2="360" stroke="currentColor" marker-end="url(#ah)"/>
+<text x="384" y="376" text-anchor="end" font-size="12" fill="currentColor">forward (x)</text>
+<line x1="40" y1="190" x2="40" y2="40" stroke="currentColor" marker-end="url(#ah)"/>
+<text x="46" y="44" font-size="12" fill="currentColor">left (y)</text>
+</svg>
+<figcaption class="cap">The arm reaches forward over the table. The cube always starts on the right pad and ends on the left one, at a different spot every time.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="learning"><div class="in">
+<h2>How it learns: thousands of tries at once</h2>
+<div class="two">
+<div>
+<p>Nobody programs the pick-and-place motion. A small neural network, the <b>policy</b>, looks at the scene 30 times a second and chooses how to move. At first its moves are random. Every step it gets a score, the <b>reward</b>, for how close it came to each stage of the task. A training algorithm called <b>PPO</b> (proximal policy optimisation) nudges the network toward moves that scored well.</p>
+<p>To get enough practice, 4,096 copies of the robot run side by side on one GPU. Each training iteration collects 24 steps from every copy, about 98,000 moves, and updates the network. A run of 3,000 iterations is about 295 million moves and takes roughly an hour on an NVIDIA L40S.</p>
+<dl class="spec">
+<dt>Network sees</dt><dd>35 numbers: arm joint angles and speeds, gripper opening, gripper tip, cube and target positions, the gaps between them, and its last command</dd>
+<dt>Network outputs</dt><dd>7 numbers: a small change for each of the 6 arm joints, and open or close for the gripper</dd>
+<dt>Network size</dt><dd>3 layers (256, 128, 64 neurons), about 50,000 weights</dd>
+<dt>Physics</dt><dd>120 Hz simulation, policy decides at 30 Hz</dd>
+</dl>
+</div>
+<figure>
+<svg viewBox="0 0 440 330" role="img" aria-label="Training loop: the policy sends 7 commands to 4,096 simulated robots; they return 35 observations and a reward; PPO updates the policy every 24 steps.">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="20" y="30" width="150" height="70" fill="var(--zone)" stroke="var(--cob)" stroke-width="2"/>
+<text x="95" y="60" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">Policy</text>
+<text x="95" y="80" text-anchor="middle" font-size="12" fill="var(--mute)">neural network</text>
+<g fill="var(--zone)" stroke="currentColor"><rect x="276" y="24" width="140" height="80"/><rect x="270" y="30" width="140" height="80"/><rect x="264" y="36" width="140" height="80"/></g>
+<text x="334" y="70" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">4,096 robots</text>
+<text x="334" y="90" text-anchor="middle" font-size="12" fill="var(--mute)">physics on the GPU</text>
+<line x1="170" y1="52" x2="262" y2="52" stroke="currentColor" stroke-width="2" marker-end="url(#ah2)"/>
+<text x="216" y="44" text-anchor="middle" font-size="12" fill="currentColor">7 commands</text>
+<line x1="262" y1="92" x2="172" y2="92" stroke="currentColor" stroke-width="2" marker-end="url(#ah2)"/>
+<text x="216" y="110" text-anchor="middle" font-size="12" fill="currentColor">35 observations</text>
+<rect x="150" y="200" width="150" height="70" fill="var(--zone)" stroke="currentColor"/>
+<text x="225" y="230" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">PPO update</text>
+<text x="225" y="250" text-anchor="middle" font-size="12" fill="var(--mute)">every 24 steps</text>
+<path d="M334 116 L334 235 L302 235" fill="none" stroke="var(--red)" stroke-width="2" marker-end="url(#ah2)"/>
+<text x="340" y="170" font-size="12" fill="var(--red)">reward</text>
+<path d="M148 235 L95 235 L95 102" fill="none" stroke="var(--cob)" stroke-width="2" marker-end="url(#ah2)"/>
+<text x="20" y="170" font-size="12" fill="var(--cob)">better weights</text>
+<text x="225" y="310" text-anchor="middle" font-size="12" fill="var(--mute)">repeat 3,000 times, about an hour</text>
+</svg>
+<figcaption class="cap">The loop that does the learning. Only the reward tells the network what "good" means.</figcaption>
+</figure>
+</div>
+</div></section>
+
+<section class="band zone" id="rewards"><div class="in two">
+<div>
+<h2>Rewards: each stage pays more than the last</h2>
+<p>The reward is the only way to tell the robot what to do, so it is built as a staircase. Touching the cube pays a little, lifting it pays much more, carrying it toward the target more again, and having it rest on the target with the gripper open pays the most. Each stage gives the robot a reason to go on to the next.</p>
+<p>Small penalties for jerky or fast motion keep the arm calm, and an arm joint going over the 1 rad/s cap costs extra.</p>
+<p>The order matters more than it looks. In one run, lowering the cube onto the target briefly switched the lift reward off, so the score dipped just before success. The robot learned to hover over the target instead (run 2 below). Keeping the lift reward on near the target fixed it.</p>
+</div>
+<div>
+<div class="bars" id="bars"></div>
+<p class="cap">Weight of each reward term per step. Negative terms are penalties, shown at a minimum width so they stay visible.</p>
+</div>
+</div></section>
+
+<section class="band" id="runs"><div class="in">
+<h2>Six training runs, and what each one taught</h2>
+<p>Learning did not work the first time. Each run below shows the policy at the end of training and the fix that came out of it.</p>
+<div class="ctl"><button type="button" id="prev" aria-controls="runlist">Previous</button><button type="button" id="next" aria-controls="runlist">Next</button></div>
+<div class="runs" id="runlist" tabindex="0" aria-label="Training runs"></div>
+</div></section>
+
+<section class="band zone" id="cell"><div class="in">
+<h2>The cell controller: the policy places, a script retreats</h2>
+<p>Even after training, the policy did something odd once it let go: nothing rewarded a tidy exit, so it folded the arm away. Real robot cells solve this the plain way. The learned policy is trusted only for the hard part, and a fixed motion handles the rest. As soon as the cube has rested on the target, released, for 3 consecutive steps, the controller takes over:</p>
+<div class="steps">
+<div class="p"><b>Policy</b><span>grasp, carry, place, open the gripper</span></div>
+<div><b>Lift</b><span>straight up 5 cm, keeping the gripper's tilt so the open fingers clear the cube</span></div>
+<div><b>Up</b><span>to 15 cm above the cube, gripper turned to point straight down</span></div>
+<div><b>Home</b><span>joint move back to the ready pose</span></div>
+<div><b>Next cycle</b><span>the episode ends; a new cube and target appear</span></div>
+</div>
+<div class="two">
+<div>
+<p>Lift and Up use inverse kinematics: given where the gripper should be, compute the joint angles that put it there. Home moves each joint straight to its ready angle. The script drives the arm through the same commands as the policy, so the 1 rad/s cap holds for it too.</p>
+<p>The training itself was left unchanged on purpose. Ending training episodes at success would have made hovering with the cube (about 36 points a step until time runs out) pay more than finishing, and the policy would have stopped placing.</p>
+</div>
+<div class="scroll">
+<table>
+<thead><tr><th>Phase</th><th>Fastest arm joint</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Policy</td><td>shoulder, elbow ≈ 1.0–1.25 rad/s</td><td>wrists spike to about 6 on contact</td></tr>
+<tr><td>Lift</td><td>≤ 1.35 rad/s</td><td>fingers still touching the cube</td></tr>
+<tr><td>Up</td><td>1.00 rad/s</td><td>at the cap</td></tr>
+<tr><td>Home</td><td>1.00 rad/s</td><td>at the cap</td></tr>
+</tbody>
+</table>
+<p class="cap">Highest joint speed measured in each phase, 64 robots × 30 s.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="stack"><div class="in two">
+<div>
+<h2>Stack: a rented GPU and NVIDIA's robot simulator</h2>
+<p>Isaac Sim needs an NVIDIA RTX GPU, so everything runs on a rented cloud machine with an NVIDIA L40S (48 GB), inside NVIDIA's official Isaac Lab container. The laptop only edits code and downloads videos.</p>
+<dl class="spec">
+<dt>Simulator</dt><dd>NVIDIA Isaac Sim 6.2 (PhysX on the GPU)</dd>
+<dt>Robot learning</dt><dd>Isaac Lab 3.0, manager-based environment</dd>
+<dt>RL library</dt><dd>RSL-RL (PPO)</dd>
+<dt>Robot model</dt><dd>NVIDIA's UR5e + Robotiq 2F-85 asset, set up with UR7e limits (150 Nm, 28 Nm wrists)</dd>
+<dt>Training time</dt><dd>about 1 hour per 3,000 iterations</dd>
+</dl>
+</div>
+<div>
+<h3>Engineering fixes along the way</h3>
+<ul>
+<li><b>Gripper pointed sideways.</b> In the robot model the gripper sticks out along the wrist's y axis, not z. The "tool point" sat in empty air, so the first policy could never grasp. Fixed by moving the tool point between the finger pads and choosing a ready pose with the gripper pointing down.</li>
+<li><b>Grip too weak.</b> A scripted test grasp let the cube slip out. Stronger finger gains, taken from NVIDIA's own gear-assembly example, now lift it in 16 of 16 tries.</li>
+<li><b>Simulation blow-ups.</b> The gripper's light finger joints exploded when they hit the table, and training crashed with invalid numbers. Small joint inertia and damping fixed it: 4,096 robots ran with no failures.</li>
+<li><b>Two robots in one.</b> The asset declared the gripper as a separate articulation. A small override layer merges it into the arm.</li>
+</ul>
+</div>
+</div>
+<div class="in">
+<div class="codehead"><h3>Running it (inside the Isaac Lab container)</h3><button type="button" id="copy">Copy</button></div>
+<pre id="code"><code># train from scratch (about an hour on an L40S)
+isaaclab train --task UR7e-PickPlace --rl_library rsl_rl --num_envs 4096 --viz none
+
+# fine-tune an existing policy, e.g. under new limits
+isaaclab train --task UR7e-PickPlace --rl_library rsl_rl --checkpoint &lt;model.pt&gt; --max_iterations 1500
+
+# watch a policy alone, and record a video
+isaaclab play --task UR7e-PickPlace --rl_library rsl_rl --checkpoint &lt;model.pt&gt; --video
+
+# run the full cell: policy places, script retreats, prints a report
+isaaclab -p scripts/run_cell.py --task UR7e-PickPlace --checkpoint &lt;model.pt&gt; --num_envs 1 --video --video_length 900</code></pre>
+</div></section>
+
+<section class="band zone" id="limits"><div class="in">
+<h2>What it does not do yet</h2>
+<ul>
+<li><b>Simulation only.</b> Nothing has run on a physical UR7e. A real deployment needs a camera to find the cube, a safety-rated speed limit on the robot itself and testing of the hand-over.</li>
+<li><b>Wrist speed spikes.</b> The cap holds for the shoulder and elbow, but when the gripper touches the cube or table the light wrist joints briefly spin faster, up to about 6 rad/s.</li>
+<li><b>The speed cap is learned only by fine-tuning.</b> Trained from scratch with the cap, the policy either never grasped (run 4) or never let go (run 5). The working policy is run 3 retrained under the cap.</li>
+<li><b>One object.</b> Only a 5 cm cube on a flat table, with the arm starting from one ready pose.</li>
+</ul>
+</div></section>
+
+<footer class="band"><div class="in"><p>A personal robotics learning project, built with NVIDIA Isaac Sim, Isaac Lab and RSL-RL. All videos are recorded from the simulation. <a href="https://github.com/mgvillafane/ur7e-pick-place" style="color:#fff">Source code on GitHub</a>.</p></div></footer>
+
+<script>
+{
+const R=[["Reach the cube",1,"gripper tip close to the cube"],["Gripper pointing down",0.5,"while reaching"],["Lift",15,"cube 4 cm above the table, or near the target"],["Carry",16,"cube toward a point above the target, then down"],["Carry, precise",5,"same, narrow tolerance"],["Placed",25,"resting on the target, gripper open"],["Retreat",5,"after placing; did not take effect, see the cell controller"],["Speed over the cap",-2,"per rad/s over 1 rad/s, per joint"],["Jerky commands",-0.001,"change between commands"],["Joint speed",-0.001,"sum of squared joint speeds"]];
+const mx=25;
+document.getElementById("bars").innerHTML=R.map(([n,w,d])=>`<div class="bar${w<0?" neg":""}"><span>${n}<small>${d}</small></span><i style="width:${Math.max(2,Math.abs(w)/mx*100)}%"></i><em>${w}</em></div>`).join("");
+
+const V=[
+["Untrained","random_agent","bad","Random moves: the arm flails and never touches the cube with purpose.","The starting point. Everything after this is learned."],
+["Run 1","trained_v1_closeup","bad","Learned only to reach (score 0.97 of 1). It poked the cube sideways with the forearm on the table and never grasped.","Cause: the gripper points along the wrist's y axis, so the tool point was in empty air. Moved it between the finger pads, pointed the gripper down, strengthened the grip."],
+["Run 2","run2_final_closeup","bad","Grasps from above, lifts and carries the cube to the target within about 100 iterations, then hovers there until time runs out.","Cause: lowering the cube switched the lift reward off before the place reward could pay. Fix: keep the lift reward on near the target."],
+["Run 3","run3_final_closeup","","Picks and places in under a second. The cube rests on the target about 90% of each episode.","Works, but moves at full joint speed and swings the arm away afterwards. Next: cap the joints at 1 rad/s."],
+["Runs 4–6","run4_speedcap_closeup","","With the cap, training from scratch failed twice. Fine-tuning run 3 under the cap works: it still places (score 20.3 of 25).","The arm still folds away after letting go. Fix: hand over to a scripted retreat, shown at the top of the page."]
+];
+const L=document.getElementById("runlist");
+L.innerHTML=V.map(([t,f,c,a,b])=>`<article class="run ${c}"><video src="media/${f}.mp4" muted loop playsinline controls preload="metadata" aria-label="${t} video"></video><h3 style="margin-top:12px">${t}</h3><p>${a}</p><p class="fix">${b}</p></article>`).join("");
+const cards=[...L.children];let k=0;
+const go=d=>{k=Math.max(0,Math.min(cards.length-1,k+d));cards[k].scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest",inline:"start"});};
+document.getElementById("prev").onclick=()=>go(-1);
+document.getElementById("next").onclick=()=>go(1);
+L.addEventListener("keydown",e=>{if(e.key==="ArrowRight"){e.preventDefault();go(1)}if(e.key==="ArrowLeft"){e.preventDefault();go(-1)}});
+L.addEventListener("scroll",()=>{const x=L.scrollLeft;let best=0,bd=1e9;cards.forEach((c,i)=>{const d=Math.abs(c.offsetLeft-L.offsetLeft-x);if(d<bd){bd=d;best=i}});k=best;},{passive:true});
+
+const cb=document.getElementById("copy");
+cb.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById("code").innerText);cb.textContent="Copied"}catch(e){cb.textContent="Copy failed"}setTimeout(()=>cb.textContent="Copy",1800)};
+}
+</script>
+</body>
+</html>
